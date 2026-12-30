@@ -1,0 +1,82 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="theme-color" content="#0b0b0d"><title>BAEKCo 대본</title>
+<style>
+:root{--bg:#0b0b0d;--fg:#f6f6f4;--dim:#8d8d93;--line:#26262b;--card:#17171b;--blue:#4a9bff;--fs:30px}
+.light{--bg:#fff;--fg:#0b0b0d;--dim:#6d6d73;--line:#e4e4e6;--card:#f3f3f4;--blue:#1f6fe0}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
+body{background:var(--bg);color:var(--fg);font-family:-apple-system,"SamsungOne","Apple SD Gothic Neo","Noto Sans KR",sans-serif;display:flex;flex-direction:column;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;touch-action:manipulation}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;flex:none}
+header img{width:30px;height:30px}.light header img{filter:drop-shadow(0 0 1px #000)}
+#num{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}#num span{color:var(--dim);font-weight:500}
+#time{margin-left:auto;font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;min-height:44px;padding:0 4px}
+.tool{min-width:44px;height:44px;font-size:17px;font-weight:600;border-radius:12px;background:var(--card)}
+#bar{height:3px;background:var(--line);flex:none}#bar i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
+main{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:20px 20px 32px}
+#head{color:var(--dim);font-size:16px;font-weight:600;margin:0 0 12px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+#notes{font-size:var(--fs);line-height:1.5;font-weight:500;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere;margin:0}
+#notes.none{color:var(--dim);font-weight:400}
+#next{flex:none;padding:10px 20px;border-top:1px solid var(--line);color:var(--dim);font-size:15px;line-height:1.4}
+#next p{margin:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}#next b{color:var(--fg)}
+footer{flex:none;display:flex;gap:10px;padding:10px 16px 14px}
+footer button{height:64px;border-radius:16px;font-size:19px;font-weight:700;background:var(--card);flex:1}
+#go{flex:2.2;background:var(--fg);color:var(--bg)}footer button:active{opacity:.6}
+#msg{position:fixed;inset:0;background:var(--bg);display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:16px;font-size:20px;line-height:1.5;word-break:keep-all}
+#msg img{width:120px}#msg small{color:var(--dim);font-size:15px}
+#screen{position:fixed;inset:0;background:#000;display:none}#screen img{width:100%;height:100%;object-fit:contain}
+#screen button{position:absolute;top:calc(10px + env(safe-area-inset-top));right:14px;background:#000a;color:#fff;border-radius:12px;height:44px;padding:0 16px;font-weight:600}
+#screen p{position:absolute;left:0;right:0;bottom:calc(24px + env(safe-area-inset-bottom));margin:0;text-align:center;color:#fff9;font-size:16px;pointer-events:none}:fullscreen #screen p,:fullscreen #screen button{display:none}
+#start{position:fixed;left:16px;right:16px;bottom:calc(96px + env(safe-area-inset-bottom));background:var(--blue);color:#fff;border-radius:16px;height:56px;font-weight:700;font-size:17px;display:none}
+@media (orientation:landscape) and (max-height:520px){footer{position:static;padding:6px 16px 8px}footer button{height:48px}header{padding:4px 16px}#next p{-webkit-line-clamp:1}main{padding:10px 24px}}
+</style></head><body>
+<header><img id="logo" alt=""><div id="num"></div><button id="time" aria-label="타이머 다시 시작">00:00</button>
+<button class="tool" id="minus" aria-label="글자 작게">가−</button><button class="tool" id="plus" aria-label="글자 크게">가+</button><button class="tool" id="theme" aria-label="밝게 어둡게">◐</button><button class="tool" id="mon" aria-label="보조 모니터 보기" style="display:none">▣</button></header>
+<div id="bar"><i></i></div>
+<main><p id="head"></p><p id="notes"></p></main>
+<div id="next"><p></p></div>
+<footer><button id="back">이전</button><button id="go">다음</button></footer>
+<button id="start">화면 안 꺼지게 하기</button>
+<div id="screen"><img alt="보조 모니터"><p>눌러서 크게 보기</p><button>대본 보기</button></div>
+<div id="msg"><img id="logo2" alt=""><div></div><small></small></div>
+<video id="v" playsinline muted loop style="position:fixed;width:1px;height:1px;opacity:.01;bottom:0"></video>
+<script>
+const $=s=>document.querySelector(s),Q=new URLSearchParams(location.search),K='k='+encodeURIComponent(Q.get('k'));
+$('#logo').src=$('#logo2').src='/tiger.png?'+K;
+let S={},base=0,at=0,key='',fs=+(localStorage.fs||30),wantScreen=Q.get('v')==='screen';
+if(localStorage.light==='1')document.body.classList.add('light');
+const size=()=>{document.documentElement.style.setProperty('--fs',fs+'px');localStorage.fs=fs};size();
+$('#minus').onclick=()=>{fs=Math.max(16,fs-3);size()};$('#plus').onclick=()=>{fs=Math.min(80,fs+3);size()};
+$('#theme').onclick=()=>{localStorage.light=document.body.classList.toggle('light')?'1':'0'};
+const cmd=a=>fetch('/cmd?a='+a+'&'+K,{method:'POST'}).catch(()=>{});
+$('#go').onclick=()=>cmd('next');$('#back').onclick=()=>cmd('prev');$('#time').onclick=()=>cmd('reset');
+addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key))cmd('next');if(['ArrowLeft','PageUp'].includes(e.key))cmd('prev')});
+const text={closed:['PowerPoint를 열어 주세요','맥에서 발표 파일을 열면 대본이 바로 나와요'],none:['발표 파일을 기다리는 중','맥에서 발표 파일을 열거나 대본을 넣어 주세요'],
+ denied:['맥에서 허용이 필요해요','시스템 설정 → 개인정보 보호 및 보안 → 자동화 → BAEKCo'],off:['맥에서 대본 화면을 껐어요','다시 켜면 이어서 나와요'],lost:['맥과 연결이 끊겼어요','다시 연결하는 중…']};
+function msg(k){const m=text[k];$('#msg').style.display=m?'flex':'none';if(m){$('#msg div').textContent=m[0];$('#msg small').textContent=m[1]}}
+function showScreen(on){const i=$('#screen img');$('#screen').style.display=on?'block':'none';
+ if(on){if(!i.src)i.src='/screen?'+K+'&t='+Date.now()}else if(i.src){i.removeAttribute('src')}}
+$('#screen img').onerror=e=>{const i=e.target;if(!i.getAttribute('src'))return;i.removeAttribute('src');setTimeout(()=>{if(wantScreen&&S.display)showScreen(true)},700)};
+$('#screen img').onclick=async()=>{wake();if(document.fullscreenElement){document.exitFullscreen();return}try{await document.documentElement.requestFullscreen();await window.screen.orientation.lock('landscape')}catch(_){}};
+$('#screen button').onclick=()=>{wantScreen=false;showScreen(false)};$('#mon').onclick=()=>{wantScreen=true;showScreen(true);wake()};
+function draw(s){S=s;base=s.elapsed;at=performance.now();
+ $('#mon').style.display=s.display?'':'none';showScreen(wantScreen&&s.display);
+ msg(s.status==='ok'||(wantScreen&&s.display)?'':s.status);if(s.status!=='ok')return;
+ $('#num').innerHTML='';$('#num').append(String(s.index));const t=document.createElement('span');t.textContent=' / '+s.count;$('#num').append(t);
+ $('#bar i').style.width=(s.count?100*s.index/s.count:0)+'%';$('#head').textContent=s.heading;
+ const n=$('#notes');n.textContent=s.notes||'이 장에는 대본이 없어요';n.className=s.notes?'':'none';
+ const p=$('#next p');p.innerHTML='';const b=document.createElement('b');b.textContent=s.index<s.count?'다음  ':'마지막 장이에요';p.append(b,s.index<s.count?[s.nextHeading,s.nextNotes].filter(Boolean).join(' · '):'');
+ const k=s.title+'|'+s.index;if(k!==key){key=k;$('main').scrollTop=0}}
+setInterval(()=>{const t=Math.floor(S.live?base+(performance.now()-at)/1000:0),m=x=>String(x).padStart(2,'0');$('#time').textContent=(t>=3600?Math.floor(t/3600)+':':'')+m(Math.floor(t/60)%60)+':'+m(t%60)},250);
+let lost;function listen(){const e=new EventSource('/events?'+K);e.onmessage=m=>{clearTimeout(lost);lost=0;draw(JSON.parse(m.data))};
+ e.onerror=()=>{if(!lost)lost=setTimeout(()=>{if(S.status!=='off')msg('lost')},1500);if(e.readyState===2)setTimeout(listen,1500)}}listen();
+// 화면 꺼짐 방지: 케이블/adb(localhost)는 Wake Lock, 그 외(http)는 짧은 무음 영상 재생
+let lockOK=false;async function wake(){try{const l=await navigator.wakeLock.request('screen');lockOK=true;l.addEventListener('release',()=>lockOK=false);$('#start').style.display='none'}
+ catch(_){const v=$('#v');if(!v.src)v.src='/awake.mp4?'+K;try{await v.play();$('#start').style.display='none'}catch(_){}}}
+if(navigator.wakeLock)wake();else $('#start').style.display='block';
+$('#start').onclick=()=>{wake();document.documentElement.requestFullscreen?.().catch(()=>{})};
+document.addEventListener('click',()=>{if(!lockOK&&$('#v').paused)wake()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)wake()});
+</script></body></html>

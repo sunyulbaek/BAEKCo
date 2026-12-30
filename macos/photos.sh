@@ -1,6 +1,6 @@
 #!/bin/bash
 # ─────────────────────────────────────────────────────────────
-#  BAEKCO Galaxy Mirroring — 폰 사진·스크린샷을 맥으로 가져오기
+#  BAEKCo — 폰 사진·스크린샷을 맥으로 가져오기
 #  © 2027 BAEKCODE (백코드) · Developed by Sunyul Baek
 # ─────────────────────────────────────────────────────────────
 #  사용법: photos.sh new      마지막으로 가져온 뒤 새로 찍은 것 (자동 가져오기가 매번 호출)
@@ -12,8 +12,8 @@
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 MODE="${1:-new}"; N="${2:-20}"
 DEST_ROOT="$HOME/Pictures/BAEKCO Galaxy"
-STATE="$HOME/.baekco-mirroring-photos-last"
-LOG="$HOME/Library/Logs/BAEKCO-Galaxy-Mirroring.log"
+STATE="$HOME/.baekco-mirroring-photos-last${BAEKCO_ID:+-$BAEKCO_ID}"   # 기기마다 따로 기억
+LOG="$HOME/Library/Logs/BAEKCo.log"
 # 가져올 곳: ① 카메라·스크린샷·화면녹화 ② 카톡 대화방에서 받은 사진/영상(앱 저장소, 원본 JPEG/MP4)
 #            ③ 카톡·인스타·라인 등 앱이 '사진' 폴더에 저장한 이미지 (/sdcard/Pictures/<앱>/)
 DIRS="/sdcard/DCIM/Camera /sdcard/DCIM/Screenshots /sdcard/DCIM/Screen\ recordings"
@@ -26,8 +26,9 @@ if ! mkdir "$LOCK" 2>/dev/null; then
 fi
 trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
-# 연결된 폰 1대 고르기 (무선 5555 > USB > 기타)
-SERIAL=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}' \
+# 앱이 기기를 정해 주면 그 기기, 아니면 연결된 폰 1대 (무선 5555 > USB > 기타)
+SERIAL="$BAEKCO_SERIAL"
+[ -z "$SERIAL" ] && SERIAL=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device"{print $1}' \
   | awk '{p=3} /:5555$/{p=1} !/[:.]/{p=2} {print p" "$0}' | sort -n | head -1 | cut -d' ' -f2)
 if [ -z "$SERIAL" ]; then echo "NODEVICE"; exit 2; fi
 

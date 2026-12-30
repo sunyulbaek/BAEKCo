@@ -3,27 +3,27 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleDisplayName</key>
-	<string>BAEKCO Galaxy Mirroring</string>
+	<string>BAEKCo</string>
 	<key>CFBundleExecutable</key>
-	<string>BAEKCOGalaxyMirroring</string>
+	<string>BAEKCo</string>
 	<key>CFBundleIconFile</key>
 	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.baekcode.galaxy-mirroring</string>
 	<key>CFBundleName</key>
-	<string>BAEKCO Galaxy Mirroring</string>
+	<string>BAEKCo</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.2</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>20</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
-	<string>13.0</string>
+	<string>14.0</string>
 	<key>NSAppleEventsUsageDescription</key>
-	<string>미러링 창을 앞으로 가져오기 위해 사용합니다.</string>
+	<string>발표 중인 슬라이드의 대본을 읽어 폰·태블릿에 보여주고, 폰에서 슬라이드를 넘기기 위해 사용합니다.</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_adb-tls-connect._tcp</string>
@@ -32,6 +32,6 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2027 BAEKCODE (백코드) · Developed by Sunyul Baek</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>같은 Wi-Fi의 갤럭시 폰에 무선으로 연결해 화면을 미러링합니다. (BAEKCO Galaxy Mirroring)</string>
+	<string>폰을 찾아 연결하고, 폰·태블릿에 대본과 보조 화면을 보여줍니다.</string>
 </dict>
 </plist>
