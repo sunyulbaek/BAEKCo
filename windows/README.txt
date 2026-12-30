@@ -1,9 +1,9 @@
-BAEKCO Galaxy Mirroring (Windows)
+BAEKCo (Windows)
 © 2027 BAEKCODE (백코드) · Developed by Sunyul Baek
 
 [설치]
  1. 이 폴더의 "Install.bat" 더블클릭
-    → 바탕화면 / 시작 메뉴에 'BAEKCO Galaxy Mirroring' 아이콘 생성
+    → 바탕화면 / 시작 메뉴에 'BAEKCo' 아이콘 생성
     (설치 없이 써 보려면 "Run.bat")
  2. 처음 실행 시 미러링 엔진(scrcpy, 공식 오픈소스)을 자동으로 내려받습니다.
 
@@ -20,5 +20,5 @@ BAEKCO Galaxy Mirroring (Windows)
  PC와 폰이 같은 Wi-Fi면 아이콘 더블클릭 → 무선 미러링
 
 [문제 해결 · 사용 설명서]
- https://sunyulbaek.github.io/BAEKCO-Galaxy-Mirroring/
+ https://sunyulbaek.github.io/BAEKCo/
  로그: %LOCALAPPDATA%\BAEKCO Galaxy Mirroring\mirroring.log

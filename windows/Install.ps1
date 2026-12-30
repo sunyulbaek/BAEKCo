@@ -1,8 +1,8 @@
-# BAEKCO Galaxy Mirroring — Windows 설치 (바탕화면·시작 메뉴 바로가기 생성)
+# BAEKCo — Windows 설치 (바탕화면·시작 메뉴 바로가기 생성)
 # © 2027 BAEKCODE (백코드) · Developed by Sunyul Baek
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms
-$AppName = 'BAEKCO Galaxy Mirroring'
+$AppName = 'BAEKCo'
 $Src  = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Dest = Join-Path $env:LOCALAPPDATA 'BAEKCO Galaxy Mirroring\app'
 New-Item -ItemType Directory -Force -Path $Dest | Out-Null

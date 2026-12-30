@@ -29,10 +29,10 @@ codesign --force --deep -s - "$APP"
 [ "${1:-}" = mac ] && { echo "✅ v$VER (mac)"; exit 0; }
 
 # ── Windows ──
-W="build/BAEKCO Galaxy Mirroring"; mkdir -p "$W"
+W="build/BAEKCo"; mkdir -p "$W"
 for f in windows/*.ps1; do printf '\xEF\xBB\xBF' > "$W/$(basename "$f")"; cat "$f" >> "$W/$(basename "$f")"; done  # UTF-8 BOM (PowerShell 5.1)
 cp windows/*.bat "$W/"; cp assets/icon.ico assets/window-icon.png "$W/"
 cp windows/README.txt "$W/README.txt"
-(cd build && zip -qrX "../dist/BAEKCO-Galaxy-Mirroring-Windows.zip" "BAEKCO Galaxy Mirroring")
+(cd build && zip -qrX "../dist/BAEKCo-Windows.zip" "BAEKCo")
 
 echo "✅ v$VER"; ls -la dist

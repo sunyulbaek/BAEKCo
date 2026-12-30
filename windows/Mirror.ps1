@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-#  BAEKCO Galaxy Mirroring (Windows) — 갤럭시 폰을 PC에서 원클릭 무선 미러링
+#  BAEKCo (Windows) — 갤럭시 폰을 PC에서 원클릭 무선 미러링
 #  © 2027 BAEKCODE (백코드) · Developed by Sunyul Baek
 # ─────────────────────────────────────────────────────────────
 #  연결 우선순위: ① 이미 무선 연결 → ② 저장된 IP:5555 → ②-b 같은 Wi-Fi 자동 탐색
@@ -7,7 +7,7 @@
 $ErrorActionPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Windows.Forms, Microsoft.VisualBasic
 
-$AppName = 'BAEKCO Galaxy Mirroring'
+$AppName = 'BAEKCo'
 $Credit  = '© 2027 BAEKCODE (백코드) · Developed by Sunyul Baek'
 $Here    = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Data    = Join-Path $env:LOCALAPPDATA 'BAEKCO Galaxy Mirroring'
@@ -29,7 +29,7 @@ if (-not $ScrcpyExe) {
   if ($r -ne 'OK') { exit }
   try {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $rel = Invoke-RestMethod 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest' -Headers @{ 'User-Agent' = 'BAEKCO-Galaxy-Mirroring' }
+    $rel = Invoke-RestMethod 'https://api.github.com/repos/Genymobile/scrcpy/releases/latest' -Headers @{ 'User-Agent' = 'BAEKCo' }
     $asset = $rel.assets | Where-Object { $_.name -like 'scrcpy-win64-*.zip' } | Select-Object -First 1
     $zip = Join-Path $env:TEMP $asset.name
     Invoke-WebRequest $asset.browser_download_url -OutFile $zip -UseBasicParsing
@@ -50,7 +50,7 @@ if (Get-Process scrcpy -ErrorAction SilentlyContinue) {
 # ── 처음 실행 안내 (1회) ──
 $Welcomed = Join-Path $Data 'welcomed'
 if (-not (Test-Path $Welcomed)) {
-  Msg ("BAEKCO Galaxy Mirroring 에 오신 걸 환영합니다!`n`n갤럭시 폰 화면을 PC에서 무선으로 보고 조작합니다.`n`n" +
+  Msg ("BAEKCo 에 오신 걸 환영합니다!`n`n갤럭시 폰 화면을 PC에서 무선으로 보고 조작합니다.`n`n" +
        "[처음 한 번만]`n 1. 폰: 설정 → 휴대전화 정보 → 소프트웨어 정보 → 빌드번호 7번 탭`n" +
        " 2. 폰: 개발자 옵션 → USB 디버깅 켜기`n" +
        " 3. 케이블로 PC와 연결 → 폰의 [USB 디버깅 허용]에서 [항상 허용] 체크`n" +

@@ -2,6 +2,10 @@
 
 **모바일 기기를 맥에 잇는 앱.** BAEKCODE 의 *Connect · Companion*.
 
+[홈페이지](https://sunyulbaek.github.io/BAEKCo/) · [내려받기](https://github.com/sunyulbaek/BAEKCo/releases/latest)
+
+![BAEKCo](docs/assets/app-devices.jpg)
+
 | 탭 | 하는 일 |
 |---|---|
 | 기기 | 갤럭시 여러 대를 카드로 보고, 골라서 화면을 동시에 띄우기 |
@@ -30,6 +34,6 @@ macos/Sources/SideDisplay.swift  보조 모니터                 Tiger.swift / 
 macos/Resources/presenter.html   폰·태블릿에서 보이는 화면     macos/photos.sh                 사진 가져오기
 ```
 
-Windows 용(`windows/`)은 이전 BAEKCO Galaxy Mirroring 그대로다.
+Windows 용(`windows/`)은 미러링만 된다. 대본·보조 모니터·여러 대 관리는 아직 맥 전용이다.
 
 © 2027 BAEKCODE (백코드) · Developed by Sunyul Baek · Powered by scrcpy, Android Platform Tools

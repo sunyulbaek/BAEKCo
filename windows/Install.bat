@@ -1,4 +1,4 @@
 @echo off
 chcp 65001 >nul
-title BAEKCO Galaxy Mirroring - Install
+title BAEKCo - Install
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install.ps1"
