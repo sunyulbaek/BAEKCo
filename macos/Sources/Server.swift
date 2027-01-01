@@ -18,7 +18,7 @@ final class Server {
     func renewGuest() { let t = Self.key("guest"); q.async { self.guest = t; self.closeWeb() } }
     var padsOn = false { didSet { let on = padsOn; q.async { self.guests = on; if !on { self.closeWeb(); PadHub.shared.removeAll() } } } }
     private var guests = false, sockets: [ObjectIdentifier: WebSocket] = [:]
-    private func closeWeb() { sockets.values.forEach { $0.c.cancel() }; sockets = [:]; PadHub.shared.removeAll(webOnly: true) }
+    private func closeWeb() { sockets.values.forEach { $0.watch(nil); GameCast.shared.want(ObjectIdentifier($0.c), false); $0.c.cancel() }; sockets = [:]; PadHub.shared.removeAll(webOnly: true) }
     var onCommand: ((String) -> Void)?, onViewers: ((Int) -> Void)?
     private var listener: NWListener?
     private let q = DispatchQueue(label: "server", qos: .userInteractive)
@@ -83,10 +83,10 @@ final class Server {
     func push(info d: Data) { q.async { self.app.push(info: d) } }
     // 게임 화면
     var queue: DispatchQueue { q }
-    /// 연결된 폰 앱과 그 조이스틱 id
-    func clients(_ done: @escaping ([ObjectIdentifier: String?]) -> Void) { q.async { let l = self.app.pads; DispatchQueue.main.async { done(l) } } }
-    func watch(_ id: ObjectIdentifier, _ p: VideoPipe?) { q.async { if let k = self.app.client(id), k.game { k.watch(p) } } }
-    func tell(_ id: ObjectIdentifier, _ o: [String: Any]) { if let d = try? JSONSerialization.data(withJSONObject: o) { q.async { self.app.client(id)?.send("K", d) } } }
+    /// 연결된 폰(앱과 웹)과 그 조이스틱 id
+    func clients(_ done: @escaping ([ObjectIdentifier: String?]) -> Void) { q.async { let l = self.app.pads.merging(self.sockets.mapValues(\.id)) { a, _ in a }; DispatchQueue.main.async { done(l) } } }
+    func watch(_ id: ObjectIdentifier, _ p: VideoPipe?, _ s: StillPipe?) { q.async { if let k = self.app.client(id), k.game { k.watch(p) } else if let w = self.sockets[id], w.game { w.watch(s) } } }
+    func tell(_ id: ObjectIdentifier, _ o: [String: Any]) { if let d = try? JSONSerialization.data(withJSONObject: o) { q.async { if let w = self.sockets[id] { w.send(d) } else { self.app.client(id)?.send("K", d) } } } }
 
     private var tag: String { SHA256.hash(data: Data("baekco-find:\(token)".utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }
     private func accept(_ c: NWConnection) {
@@ -97,7 +97,7 @@ final class Server {
     }
     private func drop(_ c: NWConnection) {
         if clients.removeValue(forKey: ObjectIdentifier(c)) != nil { count() }
-        if sockets.removeValue(forKey: ObjectIdentifier(c)) != nil { PadHub.shared.lost(ObjectIdentifier(c)) }
+        if let w = sockets.removeValue(forKey: ObjectIdentifier(c)) { w.watch(nil); GameCast.shared.want(ObjectIdentifier(c), false); PadHub.shared.lost(ObjectIdentifier(c)) }
         if app.drop(c) { count(); DispatchQueue.main.async { PenInput.shared.release() } }
     }
     private func count() { let n = clients.values.filter { !$0.screen }.count + app.count; DispatchQueue.main.async { self.onViewers?(n) } }
@@ -143,9 +143,11 @@ final class Server {
                     guard let w else { return }
                     if let b = UInt32(t) { if let id = w.id { PadHub.shared.state(id, b, owner: me) } }
                     else if t.hasPrefix("p") { w.send(Data("{\"t\":\"pong\",\"at\":\"\(t.dropFirst().prefix(20).filter { $0.isNumber || $0 == "." })\"}".utf8)) }
+                    else if t.hasPrefix("a"), let n = UInt32(t.dropFirst()) { w.pipe?.got(w, n) }
+                    else if t == "v1" || t == "v0" { w.game = t == "v1"; if !w.game { w.watch(nil) }; GameCast.shared.want(me, w.game) }
                     else if t == "x" { if let id = w.id { PadHub.shared.leave(id, owner: me) } }
                     else if let o = (try? JSONSerialization.jsonObject(with: Data(t.utf8))) as? [String: Any], let id = o["id"] as? String {
-                        if PadHub.shared.join("web-" + id, o["name"] as? String ?? "", web: true, owner: me, send: { [weak w] in w?.send($0) }) { w.id = "web-" + id }
+                        if PadHub.shared.join("web-" + id, o["name"] as? String ?? "", web: true, owner: me, send: { [weak w] in w?.send($0) }) { w.id = "web-" + id; if w.game { GameCast.shared.refresh() } }
                         else { w.send(Data("{\"t\":\"full\"}".utf8)) }
                     }
                 }

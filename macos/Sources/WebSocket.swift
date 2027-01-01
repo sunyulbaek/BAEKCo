@@ -5,6 +5,11 @@ import CryptoKit
 
 final class WebSocket {
     let c: NWConnection; var id: String?
+    // 화면 함께 보기
+    var game = false, sent: [UInt32: Double] = [:], shot: UInt32 = 0, slow = 0.03
+    private(set) weak var pipe: StillPipe?
+    func watch(_ p: StillPipe?) { guard pipe !== p else { return }; pipe?.leave(self); pipe = p; p?.enter(self) }
+    func picture(_ d: Data) { frame(0x2, d) }
     private var buf = Data(), onText: ((String) -> Void)?
     init(_ c: NWConnection) { self.c = c }
     static func answer(_ key: String) -> Data {
@@ -14,8 +19,7 @@ final class WebSocket {
     func open(_ key: String, _ got: @escaping (String) -> Void) { onText = got; c.send(content: Self.answer(key), completion: .contentProcessed { _ in }); read() }
     func send(_ d: Data) { frame(0x1, d) }
     private func frame(_ op: UInt8, _ d: Data) {
-        guard d.count < 65536 else { return }
-        var h = Data([0x80 | op]); if d.count < 126 { h.append(UInt8(d.count)) } else { h.append(contentsOf: [126, UInt8(d.count >> 8), UInt8(d.count & 255)]) }
+        var h = Data([0x80 | op]); if d.count < 126 { h.append(UInt8(d.count)) } else if d.count > 65535 { h.append(127); for i in stride(from: 56, through: 0, by: -8) { h.append(UInt8(d.count >> i & 255)) } } else { h.append(contentsOf: [126, UInt8(d.count >> 8), UInt8(d.count & 255)]) }
         c.send(content: h + d, completion: .contentProcessed { _ in })
     }
     private func read() {

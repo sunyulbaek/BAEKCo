@@ -51,13 +51,13 @@ final class GameCast {
                 let src = CGRect(x: pic.minX + r.minX * pic.width, y: pic.minY + r.minY * pic.height, width: r.width * pic.width, height: r.height * pic.height).integral
                 let k = String(format: "%.3f %.3f %.3f %.3f", r.minX, r.minY, r.width, r.height); use.insert(k)
                 let c = self.casts[k] ?? Cast(self.server.queue); self.casts[k] = c
-                c.show(win, src, scale); self.server.watch(id, c.pipe); self.tell(id, "on")
+                c.show(win, src, scale); self.server.watch(id, c.pipe, c.stills); self.tell(id, "on")
             }
             for (k, c) in self.casts where !use.contains(k) { c.stop(); self.casts[k] = nil }
         }
     }
     private func tell(_ id: ObjectIdentifier, _ s: String) { if told[id] != s { told[id] = s; server.tell(id, ["t": "view", "state": s]) } }
-    private func stopAll() { casts.values.forEach { $0.stop() }; casts = [:]; for id in wanted { server.watch(id, nil) } }
+    private func stopAll() { casts.values.forEach { $0.stop() }; casts = [:]; for id in wanted { server.watch(id, nil, nil) } }
 
     /// 게임 창: 번호, 크기, 화면 배율, 전체 화면인지
     private static func find() -> (CGWindowID, CGRect, CGFloat, Bool)? {
@@ -81,10 +81,10 @@ final class GameCast {
 
 /// 게임 창의 한 부분을 찍는 줄기
 private final class Cast: NSObject, SCStreamOutput, SCStreamDelegate {
-    let pipe: VideoPipe
+    let pipe: VideoPipe, stills: StillPipe              // 폰 앱, 웹
     private let q: DispatchQueue, frames = DispatchQueue(label: "game frames", qos: .userInteractive)
     private var stream: SCStream?, src = CGRect.zero, id: CGWindowID = 0
-    init(_ q: DispatchQueue) { self.q = q; pipe = VideoPipe(q, game: true) }
+    init(_ q: DispatchQueue) { self.q = q; pipe = VideoPipe(q, game: true); stills = StillPipe(q) }
     private func config(_ r: CGRect, _ scale: CGFloat) -> SCStreamConfiguration {
         let c = SCStreamConfiguration(), k = min(1, 1280 / (r.width * scale), 720 / (r.height * scale)) * scale      // 폰에서 보일 만큼만
         c.sourceRect = r; c.width = max(64, Int(r.width * k) / 2 * 2); c.height = max(64, Int(r.height * k) / 2 * 2); c.scalesToFit = true
@@ -101,11 +101,11 @@ private final class Cast: NSObject, SCStreamOutput, SCStreamDelegate {
         stream = s; dlog("game view on \(Int(r.width))x\(Int(r.height))")
         s.startCapture { [weak self] e in if let e { dlog("game view: \(e.localizedDescription)"); DispatchQueue.main.async { if self?.stream === s { self?.stream = nil } } } }
     }
-    func stop() { guard let s = stream else { return }; stream = nil; s.stopCapture { _ in }; let p = pipe; q.async { p.push(nil) }; dlog("game view off") }
+    func stop() { guard let s = stream else { return }; stream = nil; s.stopCapture { _ in }; let p = pipe, w = stills; q.async { p.push(nil); w.push(nil) }; dlog("game view off") }
     func stream(_ s: SCStream, didOutputSampleBuffer b: CMSampleBuffer, of t: SCStreamOutputType) {
         guard t == .screen, let px = b.imageBuffer, let a = (CMSampleBufferGetSampleAttachmentsArray(b, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]])?.first,
               a[.status] as? Int == SCFrameStatus.complete.rawValue else { return }
-        let p = pipe; q.async { p.push(px) }
+        let p = pipe, w = stills; q.async { p.push(px); w.push(px) }
     }
     func stream(_ s: SCStream, didStopWithError e: Error) { DispatchQueue.main.async { if self.stream === s { self.stream = nil } } }
 }
