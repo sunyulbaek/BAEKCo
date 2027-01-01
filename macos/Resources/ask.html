@@ -1,0 +1,20 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0b0d"><title>BAEKCo</title>
+<style>*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{height:100%;margin:0}
+body{background:#0b0b0d;color:#f6f6f4;font-family:-apple-system,"SamsungOne","Noto Sans KR",sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px 24px;word-break:keep-all}
+img{width:96px}h1{font-size:24px;line-height:1.4;margin:24px 0 10px}p{color:#a0a0a7;font-size:16px;line-height:1.55;margin:0;max-width:400px}
+div{display:flex;gap:10px;width:100%;max-width:400px;margin-top:32px}button{font:inherit;font-size:18px;font-weight:700;border:0;border-radius:16px;height:60px;flex:1;background:#1b1b20;color:#f6f6f4}
+button.y{background:#f6f6f4;color:#0b0b0d;flex:1.6}button:active{opacity:.6}</style></head><body><img src="/tiger.png?ask=1" alt=""><h1></h1><p></p><div></div>
+<script>
+const n=new URLSearchParams(location.search).get('ask'),ko=navigator.language.startsWith('ko'),T=(a,b)=>ko?a:b,$=s=>document.querySelector(s);document.documentElement.lang=ko?'ko':'en';
+let last='';
+function draw(d){const m=d?d.mac:'',f=d&&d.kind==='files',s=d?d.state:'end';if(s===last)return;last=s;
+ const W={ask:f?[T(m+'에서 최근 사진을 가져가려고 해요',m+' wants to copy recent photos'),T('카메라로 찍은 사진과 스크린샷 중 최근 20장이에요. 연결을 끊으면 허용도 끝나요.','The 20 latest camera photos and screenshots. Access ends when you disconnect.')]
+   :[T(m+'에서 이 폰 화면을 보고 조작하려고 해요',m+' wants to see and control this phone'),T('허용하면 화면에 보이는 모든 것이 맥에도 보여요. 연결을 끊으면 허용도 끝나요.','Everything on your screen will be visible on the Mac. Access ends when you disconnect.')],
+  yes:[T('허용했어요','Allowed'),f?T('사진을 맥으로 보내고 있어요.','Photos are being copied to the Mac.'):T('이제 맥에서 이 화면이 보여요. 언제든 멈출 수 있어요.','The Mac can now see this screen. You can stop at any time.')],
+  no:[T('거절했어요','Declined'),T('맥에서 아무것도 볼 수 없어요.','The Mac cannot see anything.')],stop:[T('멈췄어요','Stopped'),T('이제 맥에서 이 폰을 볼 수 없어요.','The Mac can no longer see this phone.')],
+  late:[T('요청 시간이 지났어요','This request has expired'),T('맥에서 다시 요청해 주세요.','Ask again from the Mac.')],end:[T('요청이 끝났어요','This request has ended'),T('이 창은 닫아도 돼요.','You can close this page.')]}[s];
+ $('h1').textContent=W[0];$('p').textContent=W[1];const b=$('div');b.innerHTML='';
+ const add=(t,r,c)=>{const e=document.createElement('button');e.textContent=t;if(c)e.className=c;e.onclick=async()=>{b.style.opacity=.5;await fetch('/ask?ask='+n+'&r='+r,{method:'POST'}).catch(()=>{});b.style.opacity=1;poll()};b.append(e)};
+ if(s==='ask'){add(T('거절','Decline'),'no');add(T('허용','Allow'),'yes','y')}if(s==='yes'&&!f)add(T('그만하기','Stop'),'stop')}
+async function poll(){try{const r=await fetch('/ask/state?ask='+n);draw(r.ok?await r.json():null)}catch(_){draw(null)}}poll();setInterval(poll,1500);
+</script></body></html>

@@ -18,6 +18,7 @@ LOG="$HOME/Library/Logs/BAEKCo.log"
 #            ③ 카톡·인스타·라인 등 앱이 '사진' 폴더에 저장한 이미지 (/sdcard/Pictures/<앱>/)
 DIRS="/sdcard/DCIM/Camera /sdcard/DCIM/Screenshots /sdcard/DCIM/Screen\ recordings"
 KAKAO="/sdcard/Android/data/com.kakao.talk/contents"
+[ -n "${BAEKCO_GUEST:-}" ] && KAKAO=/none   # 손님 폰: 카메라 사진과 스크린샷만
 
 # 동시에 두 번 돌지 않게 (자동 가져오기 + 수동 실행)
 LOCK="${TMPDIR:-/tmp}/baekco-photos.lock"
@@ -46,7 +47,7 @@ MEDIA="\\( -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.png' -o -iname '*.heic
 LIST=$(adb -s "$SERIAL" shell "
   for d in $DIRS; do [ -d \"\$d\" ] && find \"\$d\" -maxdepth 1 -type f ! -name '.*' $AGE -exec stat -c '%Y|%n' {} + 2>/dev/null; done
   [ -d $KAKAO ] && find $KAKAO \\( -path '*/Mg==/*' -o -path '*/Mw==/*' \\) -type f -size +120k $AGE -exec stat -c '%Y|%n' {} + 2>/dev/null
-  find /sdcard/Pictures -mindepth 1 -maxdepth 2 -type f ! -name '.*' $MEDIA $AGE -exec stat -c '%Y|%n' {} + 2>/dev/null
+  [ $KAKAO = /none ] || find /sdcard/Pictures -mindepth 1 -maxdepth 2 -type f ! -name '.*' $MEDIA $AGE -exec stat -c '%Y|%n' {} + 2>/dev/null
 " | tr -d '\r' | sort -n)
 # 아직 저장 중일 수 있는 3초 이내 파일은 다음 회차에
 LIST=$(echo "$LIST" | awk -F'|' -v n="${NOW:-9999999999}" '$1<=n-3')

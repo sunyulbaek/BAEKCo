@@ -1,0 +1,25 @@
+# 갤럭시 앱(APK)을 만든다. android/ 가 바뀌거나 손으로 실행할 때만 돈다.
+name: Phone app
+on:
+  workflow_dispatch:
+  push: { paths: ['android/**', '.github/workflows/phone-app.yml'] }
+permissions: { contents: read }
+jobs:
+  apk:
+    if: github.repository == 'sunyulbaek/BAEKCo-build'      # 서명 열쇠가 있는 곳에서만
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: 21 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.11.1' }
+      - name: Build
+        working-directory: android
+        env: { KEY64: '${{ secrets.ANDROID_KEYSTORE_BASE64 }}', KEYSTORE_PASSWORD: '${{ secrets.ANDROID_KEYSTORE_PASSWORD }}' }
+        run: |
+          printf '%s' "$KEY64" | base64 -d > "$RUNNER_TEMP/baekco.p12"
+          KEYSTORE="$RUNNER_TEMP/baekco.p12" gradle assembleRelease --console=plain --no-daemon
+      - uses: actions/upload-artifact@v4
+        with: { name: apk, path: android/app/build/outputs/apk/release/app-release.apk }

@@ -5,17 +5,27 @@
 import SwiftUI
 import Network
 
-struct SavedDevice: Codable { var serial: String, name: String, model: String, hosts: [String], auto: Bool, color: Int }
+struct SavedDevice: Codable { var serial: String, name: String, model: String, hosts: [String], auto: Bool, color: Int; var guest: GuestPass? }
 
-enum Link: String { case usb = "케이블", wifi = "Wi-Fi", hotspot = "핫스팟", remote = "원격" }
+enum Link { case usb, wifi, hotspot, remote
+    var label: String { switch self { case .usb: L("케이블", "Cable"); case .wifi: "Wi-Fi"; case .hotspot: L("핫스팟", "Hotspot"); case .remote: "Tailscale" } }
+}
 
 struct Device: Identifiable, Equatable {
     let id: String
     var name: String, model: String, color: Int, auto: Bool
     var usb: String?, wifi: String?, link: Link?
     var battery: Int?
+    var guest: GuestPass?        // 손님 기기면 남은 횟수
+    var app = 0                  // 폰에 깔린 BAEKCo 앱 버전 (없으면 0)
     var online: Bool { usb != nil || wifi != nil }
     var transport: String? { usb ?? wifi }
+}
+
+enum PhoneApp {
+    static let id = "com.baekcode.baekco"
+    static let file = Bundle.main.path(forResource: "BAEKCo", ofType: "apk")
+    static let version = Bundle.main.url(forResource: "BAEKCo-apk", withExtension: "txt").flatMap { try? String(contentsOf: $0, encoding: .utf8) }.flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? 0
 }
 
 final class DeviceManager: ObservableObject {
@@ -26,17 +36,17 @@ final class DeviceManager: ObservableObject {
     @Published private(set) var blocked = false             // 로컬 네트워크 권한 꺼짐
     @Published private(set) var mirroring: Set<String> = []
     @Published private(set) var starting: Set<String> = []
+    @Published private(set) var installing: Set<String> = []
     @Published private(set) var network = ""
     @Published var message: String?
     let toolsMissing = Shell.find("adb") == nil || Shell.find("scrcpy") == nil
 
     private let q = DispatchQueue(label: "adb"), connectQ = DispatchQueue(label: "connect")
     private var server: Process?
-    private struct Info { var serial: String, name: String, model: String, battery: Int?, hosts: [String], tcp: Bool }
+    private struct Info { var serial: String, name: String, model: String, battery: Int?, hosts: [String], tcp: Bool, app: Int }
     private var infos: [String: Info] = [:]                  // 전송 경로별 정보 (q 전용)
     private var infoAge: [String: Date] = [:]
     private var tcpDone: Set<String> = []
-    private var accept: Set<String> = []                     // 사용자가 직접 찾기로 붙인 주소
     private var gateway: String?
     private var saved: [String: SavedDevice] = [:]           // 메인 스레드 전용
     private let file = SUPPORT.appendingPathComponent("devices.json")
@@ -49,9 +59,10 @@ final class DeviceManager: ObservableObject {
     // MARK: 시작과 끝
     func start() {
         if let d = try? Data(contentsOf: file), let s = try? JSONDecoder().decode([SavedDevice].self, from: d) {
-            for x in s { saved[x.serial] = x }
+            for x in s where x.guest == nil || (x.guest!.left > 0 && !x.guest!.ask) { saved[x.serial] = x }      // 한 번만 쓰는 기기는 앱을 끄면 잊는다
         }
-        wanted = Set(saved.values.filter(\.auto).map(\.serial))
+        lock.lock(); knownSerials = Set(saved.keys); mineSerials = Set(saved.values.filter { $0.guest == nil }.map(\.serial)); lock.unlock()
+        wanted = Set(saved.values.filter { $0.auto && $0.guest == nil }.map(\.serial))
         guard !toolsMissing else { return }
         askLocalNetwork()
         q.async { self.startServer() }
@@ -103,34 +114,54 @@ final class DeviceManager: ObservableObject {
             case "device":
                 seen.insert(t)
                 guard let i = identify(t) else { continue }
-                if tcp && !knownNow(i.serial) && !accept.contains(t) && usb[i.serial] == nil {
-                    Shell.run("adb", ["disconnect", t]); dlog("ignored unknown \(t)"); continue   // 다른 사람 기기
+                if tcp && !knownNow(i.serial) && !expected(t) && usb[i.serial] == nil {
+                    Shell.run("adb", ["disconnect", t]); dlog("ignored unknown \(t)"); _ = strange(t); continue   // 다른 사람 기기
                 }
                 if tcp { if wifi[i.serial] == nil || t.hasSuffix(":5555") { wifi[i.serial] = t } } else { usb[i.serial] = t }
             case "unauthorized", "authorizing":
-                if !tcp || accept.contains(t) { allow = true } else { Shell.run("adb", ["disconnect", t]) }
+                if !tcp || expected(t) { allow = true } else { Shell.run("adb", ["disconnect", t]); _ = strange(t) }
             case "offline" where tcp: Shell.run("adb", ["disconnect", t])
             default: break
             }
         }
+        openTunnels(seen)
+        if !homeNoted, wifi.contains(where: { isMine($0.key) && Net.isPrivate(String($0.value.split(separator: ":").first ?? "")) }), let k = netKey() {
+            homeNoted = true; var l = UserDefaults.standard.stringArray(forKey: "homeNets") ?? []; if !l.contains(k) { l.append(k); UserDefaults.standard.set(Array(l.suffix(10)), forKey: "homeNets") }
+        }
         for k in infos.keys where !seen.contains(k) { infos[k] = nil; infoAge[k] = nil }
         var by: [String: Info] = [:]
         for i in infos.values { if let o = by[i.serial] { by[i.serial]?.hosts = Array(Set(o.hosts + i.hosts)) } else { by[i.serial] = i } }
-        for (s, t) in usb { enableWireless(s, t) }
+        for (s, t) in wifi.merging(usb, uniquingKeysWith: { $1 }) where isMine(s) { enableWireless(s, t) }     // 손님 폰의 무선 포트는 열지 않는다
         DispatchQueue.main.async { self.needsAllow = allow; self.rebuild(by, usb: usb, wifi: wifi) }
     }
+    /// 폰 앱이 맥을 찾는 통로. adb 가 다시 붙으면 사라지므로 계속 열어 둔다 (이미 열려 있으면 그대로)
+    private var tunnelAt: [String: Date] = [:], homeNoted = false
+    private func openTunnels(_ seen: Set<String>) {
+        tunnelAt = tunnelAt.filter { seen.contains($0.key) }
+        guard Presenter.shared.serving else { return }
+        let p = Presenter.shared.server.port
+        for t in seen { guard let i = infos[t], i.app > 0, isMine(i.serial), -(tunnelAt[t]?.timeIntervalSinceNow ?? -99) > 8 else { continue }
+            if Shell.run("adb", ["-s", t, "reverse", "tcp:\(p)", "tcp:\(p)"], timeout: 5).ok { tunnelAt[t] = Date() }
+        }
+    }
     private var knownSerials: Set<String> = []; private let lock = NSLock()
+    private var mineSerials: Set<String> = [], hoped: Set<String> = []
+    private func isMine(_ s: String) -> Bool { lock.lock(); defer { lock.unlock() }; return mineSerials.contains(s) }
+    /// 방금 페어링한 기기는 처음 보는 것이라도 받아들인다
+    func expect(_ t: String) { lock.lock(); hoped.insert(t); lock.unlock() }
+    func expected(_ t: String) -> Bool { lock.lock(); defer { lock.unlock() }; return hoped.contains { t == $0 || t.hasPrefix($0) } }
     private func knownNow(_ s: String) -> Bool { lock.lock(); defer { lock.unlock() }; return knownSerials.contains(s) }
 
     private func identify(_ t: String) -> Info? {
         if let i = infos[t], let a = infoAge[t], -a.timeIntervalSinceNow < 30 { return i }
-        let o = Shell.run("adb", ["-s", t, "shell", "getprop ro.serialno; getprop ro.product.model; settings get global device_name; dumpsys battery | grep -m1 '  level'; getprop service.adb.tcp.port; ip -f inet addr | grep 'inet '"], timeout: 6)
+        let o = Shell.run("adb", ["-s", t, "shell", "getprop ro.serialno; getprop ro.product.model; settings get global device_name; dumpsys battery | grep -m1 '  level'; getprop service.adb.tcp.port; ip -f inet addr | grep 'inet '; dumpsys package \(PhoneApp.id) | grep -m1 -o 'versionCode=[0-9]*'"], timeout: 6)
         let l = o.out.replacingOccurrences(of: "\r", with: "").components(separatedBy: "\n")
         guard o.ok || l.count > 4, l.count > 4, !l[0].isEmpty, !l[0].contains("error") else { return infos[t] }
         let hosts = l.dropFirst(5).filter { $0.contains("wlan") || $0.contains("ap") || $0.contains("rndis") || $0.contains("tun") }
             .compactMap { $0.trimmingCharacters(in: .whitespaces).split(separator: " ").dropFirst().first?.split(separator: "/").first.map(String.init) }
         let i = Info(serial: l[0], name: l[2].isEmpty || l[2] == "null" ? l[1] : l[2], model: l[1],
-                     battery: Int(l[3].filter(\.isNumber)), hosts: hosts, tcp: l[4] == "5555")
+                     battery: Int(l[3].filter(\.isNumber)), hosts: hosts, tcp: l[4] == "5555",
+                     app: l.first { $0.hasPrefix("versionCode=") }.flatMap { Int($0.dropFirst(12)) } ?? 0)
         infos[t] = i; infoAge[t] = Date()
         return i
     }
@@ -139,24 +170,52 @@ final class DeviceManager: ObservableObject {
     private func enableWireless(_ serial: String, _ t: String) {
         guard UserDefaults.standard.object(forKey: "keepWireless") as? Bool ?? true,
               !tcpDone.contains(serial), let i = infos[t] else { return }
+        if t.contains(":") || t.contains("_adb-tls") {      // QR 로 붙은 내 기기: 집 같은 사설망에서만 고정 포트로 바꿔 둔다
+            guard !i.tcp, let h = i.hosts.first, Net.isPrivate(h) else { tcpDone.insert(serial); return }
+            tcpDone.insert(serial); Shell.run("adb", ["-s", t, "tcpip", "5555"]); infos[t] = nil; sleep(2); Shell.run("adb", ["connect", "\(h):5555"], timeout: 6); return
+        }
         tcpDone.insert(serial)
         if !i.tcp { Shell.run("adb", ["-s", t, "tcpip", "5555"]); infos[t] = nil; dlog("wireless port opened \(serial)"); sleep(2) }
     }
 
+    private var here: Set<String> = [], awayAt: [String: Date] = [:], fresh: Set<String> = []
+    /// 내 기기로 또는 손님으로 정하기
+    func register(_ serial: String, _ r: Role) {
+        let g = r == .mine ? nil : GuestPass(left: r.rawValue - 1)
+        if saved[serial] == nil { saved[serial] = SavedDevice(serial: serial, name: L("새 기기", "New device"), model: "", hosts: [], auto: false, color: saved.count % CardStyle.all.count, guest: g) }
+        if !here.contains(serial) { fresh.insert(serial) }
+        saved[serial]!.guest = g; store()
+        lock.lock(); knownSerials.insert(serial); if g == nil { mineSerials.insert(serial) } else { mineSerials.remove(serial) }; lock.unlock()
+        if let i = devices.firstIndex(where: { $0.id == serial }) { devices[i].guest = g }
+        if g == nil { Consent.shared.end(serial) }
+        tick()
+    }
     private func rebuild(_ by: [String: Info], usb: [String: String], wifi: [String: String]) {
         var changed = false
         for (s, i) in by where usb[s] != nil || wifi[s] != nil {
-            var d = saved[s] ?? SavedDevice(serial: s, name: i.name, model: i.model, hosts: [], auto: false, color: saved.count % CardStyle.all.count)
+            var d = saved[s] ?? SavedDevice(serial: s, name: i.name, model: i.model, hosts: [], auto: false, color: saved.count % CardStyle.all.count, guest: GuestPass(left: 0, ask: true))
             let hosts = Array((i.hosts + d.hosts.filter { !i.hosts.contains($0) }).prefix(6))
-            if saved[s] == nil || Set(d.hosts) != Set(hosts) || d.name != i.name { d.hosts = hosts; d.name = i.name; saved[s] = d; changed = true }
+            if !here.contains(s) {                                  // 새로 연결됨: 손님은 한 번씩 줄어든다
+                here.insert(s); if let g = d.guest, saved[s] != nil, !g.ask, !fresh.contains(s) { d.guest!.left = max(0, g.left - 1); saved[s] = d; changed = true }
+                fresh.remove(s)
+            }
+            awayAt[s] = nil
+            if saved[s] == nil || Set(d.hosts) != Set(hosts) || d.name != i.name || d.model != i.model { d.hosts = hosts; d.name = i.name; d.model = i.model; saved[s] = d; changed = true }
+        }
+        for s in here where usb[s] == nil && wifi[s] == nil {       // 끊김: 1분 안에 돌아오면 같은 연결로 친다
+            if awayAt[s] == nil { awayAt[s] = Date(); if saved[s]?.guest != nil { wanted.remove(s) } }
+            guard -awayAt[s]!.timeIntervalSinceNow > 60 else { continue }
+            here.remove(s); Consent.shared.end(s)
+            if let g = saved[s]?.guest, g.left == 0 || g.ask { saved[s] = nil; awayAt[s] = nil; changed = true; dlog("guest ended") }
+            Presenter.shared.endAsk()
         }
         if changed { store() }
-        lock.lock(); knownSerials = Set(saved.keys); lock.unlock()
+        lock.lock(); knownSerials = Set(saved.keys); mineSerials = Set(saved.values.filter { $0.guest == nil }.map(\.serial)); lock.unlock()
         let gw = gateway
         let list = saved.values.map { s -> Device in
             let u = usb[s.serial], w = wifi[s.serial], ip = w?.split(separator: ":").first.map(String.init) ?? ""
             let link: Link? = u != nil ? .usb : w == nil ? nil : ip == gw ? .hotspot : Net.isTailnet(ip) ? .remote : .wifi
-            return Device(id: s.serial, name: s.name, model: s.model, color: s.color, auto: s.auto, usb: u, wifi: w, link: link, battery: by[s.serial]?.battery)
+            return Device(id: s.serial, name: s.name, model: s.model, color: s.color, auto: s.auto, usb: u, wifi: w, link: link, battery: by[s.serial]?.battery, guest: s.guest, app: by[s.serial]?.app ?? 0)
         }.sorted { ($0.online ? 0 : 1, $0.name, $0.id) < ($1.online ? 0 : 1, $1.name, $1.id) }
         if list != devices { devices = list }
     }
@@ -166,21 +225,40 @@ final class DeviceManager: ObservableObject {
     private var lastTry = Date.distantPast
     private func reconnect() {
         let lost = devices.filter { !$0.online }
-        guard !lost.isEmpty, !connecting, !searching, -lastTry.timeIntervalSinceNow > 5 else { return }
+        guard !lost.isEmpty, !connecting, !searching, -lastTry.timeIntervalSinceNow > 3 else { return }
         lastTry = Date(); connecting = true
         var hosts: [String] = []
         for d in lost { hosts += saved[d.id]?.hosts ?? [] }
+        hosts = hints + hosts
         if let g = gateway { hosts.insert(g, at: 0) }        // 폰 핫스팟
+        let ids = lost.map(\.id)
         connectQ.async {
-            self.connect(Array(NSOrderedSet(array: hosts)) as! [String])
+            // 주소가 바뀌었으면, 전에 내 기기를 쓰던 네트워크에서만 전체를 훑는다
+            if self.connect(Array(NSOrderedSet(array: hosts)) as! [String]) == 0, -self.sweptAt.timeIntervalSinceNow > 15, let k = self.netKey(), UserDefaults.standard.stringArray(forKey: "homeNets")?.contains(k) == true {
+                self.sweptAt = Date(); let skip = self.strange(); self.connect(self.sweep().filter { !hosts.contains($0) && !skip.contains($0) })
+            }
+            // 무선 디버깅으로 페어링한 폰은 포트가 매번 바뀌므로 알림에서 찾는다
+            for l in Shell.run("adb", ["mdns", "services"], timeout: 4).out.split(separator: "\n") where l.contains("_adb-tls-connect") && ids.contains(where: { l.hasPrefix("adb-\($0)-") }) {
+                if let ep = l.split(whereSeparator: { $0 == "\t" || $0 == " " }).last.map(String.init) { self.expect(ep); Shell.run("adb", ["connect", ep], timeout: 6) }
+            }
             DispatchQueue.main.async { self.connecting = false }
         }
     }
+    /// 폰 앱이 말을 걸어온 주소 = 그 폰의 지금 주소
+    private var hints: [String] = [], sweptAt = Date.distantPast, strangers: Set<String> = []
+    func hint(_ ip: String) {
+        guard Net.isPrivate(ip) || Net.isTailnet(ip), devices.contains(where: { !$0.online }) else { return }
+        hints = Array(([ip] + hints.filter { $0 != ip }).prefix(4)); lastTry = .distantPast; reconnect()
+    }
+    private func strange(_ t: String? = nil) -> Set<String> { lock.lock(); defer { lock.unlock() }; if let h = t?.split(separator: ":").first { strangers.insert(String(h)) }; return strangers }
+    private func netKey() -> String? { let r = Net.route(); return Net.addresses().first { $0.name == r.iface }.map { Net.text($0.raw & $0.mask) + (r.gateway ?? "") } }
+    private func sweep() -> [String] {
+        let r = Net.route(); guard let a = Net.addresses().first(where: { $0.name == r.iface }) else { return [] }
+        let base = a.raw & 0xFFFFFF00; return Net.sweep((1..<255).map { base + UInt32($0) }.filter { $0 != a.raw }.map(Net.text))
+    }
     @discardableResult
     private func connect(_ hosts: [String]) -> Int {
-        let g = DispatchGroup(), l = NSLock(); var open: [String] = []
-        for h in hosts { g.enter(); DispatchQueue.global().async { if Net.open(h) { l.lock(); open.append(h); l.unlock() }; g.leave() } }
-        g.wait()
+        let open = Net.sweep(hosts, ms: 1000)
         var n = 0, block = false
         for h in open {
             let o = Shell.run("adb", ["connect", "\(h):5555"], timeout: 6).out
@@ -194,6 +272,7 @@ final class DeviceManager: ObservableObject {
     private func networkChanged() {
         connectQ.async {
             let r = Net.route(), a = Net.addresses().first { $0.name == r.iface }
+            self.q.async { self.homeNoted = false }; self.sweptAt = .distantPast
             DispatchQueue.main.async {
                 self.gateway = r.gateway; self.network = a?.ip ?? ""; self.lastTry = .distantPast
                 // 새 사설망(집·사무실)에 처음 붙었을 때만 한 번 자동으로 찾는다. 학교 같은 공용망은 버튼으로.
@@ -208,29 +287,18 @@ final class DeviceManager: ObservableObject {
         guard !searching, manual || devices.contains(where: { !$0.online }) else { return }
         searching = true; message = nil
         connectQ.async {
-            let r = Net.route()
-            var found: [String] = []
-            if let a = Net.addresses().first(where: { $0.name == r.iface }) {
-                let base = a.raw & 0xFFFFFF00
-                let g = DispatchGroup(), l = NSLock(), slots = DispatchSemaphore(value: 48)
-                let pool = DispatchQueue(label: "scan", attributes: .concurrent)
-                for i in 1..<255 where base + UInt32(i) != a.raw {
-                    slots.wait(); g.enter()
-                    pool.async { let h = Net.text(base + UInt32(i)); if Net.open(h) { l.lock(); found.append(h); l.unlock() }; slots.signal(); g.leave() }
-                }
-                g.wait()
-            }
+            let found = self.sweep()
             // 무선 디버깅으로 페어링한 기기
             for line in Shell.run("adb", ["mdns", "services"], timeout: 4).out.split(separator: "\n") where line.contains("_adb-tls-connect") {
-                if let ep = line.split(whereSeparator: { $0 == "\t" || $0 == " " }).last.map(String.init) { if manual { self.q.sync { _ = self.accept.insert(ep) } }; Shell.run("adb", ["connect", ep]) }
+                if let ep = line.split(whereSeparator: { $0 == "\t" || $0 == " " }).last.map(String.init) { if manual { self.expect(ep) }; Shell.run("adb", ["connect", ep]) }
             }
-            if manual { self.q.sync { for h in found { self.accept.insert("\(h):5555") } } }
+            if manual { found.forEach { self.expect("\($0):5555") } }
             self.connect(found)
             sleep(2)
             DispatchQueue.main.async {
                 self.searching = false; self.tick()
                 if manual && !self.devices.contains(where: \.online) && found.isEmpty {
-                    self.message = "이 Wi-Fi에서는 찾지 못했어요. 케이블을 꽂거나 폰 핫스팟으로 연결해 보세요."
+                    self.message = L("이 Wi-Fi에서는 찾지 못했어요. [기기 추가]에서 QR로 연결하거나 케이블을 꽂아 보세요.", "Nothing found on this Wi-Fi. Try the QR code in Add device, or plug in a cable.")
                 }
             }
         }
@@ -243,32 +311,48 @@ final class DeviceManager: ObservableObject {
     }
     func connectTo(_ ip: String, done: @escaping (Bool) -> Void) {
         connectQ.async {
-            self.q.sync { _ = self.accept.insert("\(ip):5555") }
+            self.expect("\(ip):5555")
             let ok = self.connect([ip]) > 0
             DispatchQueue.main.async { done(ok) }
         }
     }
+    /// 맥 앱 안에 든 폰 앱(APK)을 기기에 설치한다
+    func installApp(_ d: Device, done: @escaping (Bool) -> Void) {
+        guard let t = d.transport, let apk = PhoneApp.file, !installing.contains(d.id) else { return done(false) }
+        installing.insert(d.id); message = nil
+        connectQ.async {
+            let r = Shell.run("adb", ["-s", t, "install", "--user", "current", "-r", apk], timeout: 90); dlog("install \(d.id): \(r.out.suffix(200))")
+            self.q.sync { self.infoAge[t] = nil }
+            DispatchQueue.main.async {
+                self.installing.remove(d.id); if !r.ok { self.message = L("\(d.name)에 앱을 설치하지 못했어요. 폰 화면을 켜고 다시 눌러 주세요.", "Could not install the app on \(d.name). Turn on its screen and try again.") }
+                if r.ok, let i = self.devices.firstIndex(where: { $0.id == d.id }) { self.devices[i].app = PhoneApp.version }
+                done(r.ok)
+            }
+        }
+    }
     func forget(_ d: Device) {
-        setMirror(d, false); saved[d.id] = nil; store()
-        lock.lock(); knownSerials.remove(d.id); lock.unlock()
-        if let w = d.wifi { q.async { self.accept.remove(w); Shell.run("adb", ["disconnect", w]) } }
+        setMirror(d, false); saved[d.id] = nil; here.remove(d.id); awayAt[d.id] = nil; Consent.shared.end(d.id); store()
+        lock.lock(); knownSerials.remove(d.id); mineSerials.remove(d.id); hoped = hoped.filter { !$0.contains(d.id) && $0 != d.wifi }; lock.unlock()
+        if let w = d.wifi { q.async { Shell.run("adb", ["disconnect", w]) } }
         devices.removeAll { $0.id == d.id }
     }
-    func recolor(_ d: Device) {
-        saved[d.id]?.color = (d.color + 1) % CardStyle.all.count; store()
-        if let i = devices.firstIndex(where: { $0.id == d.id }) { devices[i].color = (d.color + 1) % CardStyle.all.count }
+    func recolor(_ d: Device, _ c: Int) {
+        saved[d.id]?.color = c; store()
+        if let i = devices.firstIndex(where: { $0.id == d.id }) { devices[i].color = c }
     }
 
     // MARK: 화면 보기 (기기마다 창 하나, 여러 대 동시에)
     func setMirror(_ d: Device, _ on: Bool) {
-        saved[d.id]?.auto = on; store()
+        if on && d.guest != nil && !Consent.shared.has(d.id, .screen) { Consent.shared.need(.screen, d) { self.setMirror(d, true) }; return }
+        saved[d.id]?.auto = on && d.guest == nil; store()
         if on { wanted.insert(d.id); fails[d.id] = 0; retryAt[d.id] = nil; relaunch() }
         else { wanted.remove(d.id); starting.remove(d.id); mirrors[d.id]?.terminate() }
     }
+    func stopMirror(_ id: String) { if let d = devices.first(where: { $0.id == id }) { setMirror(d, false) } }
     func restartMirrors() { for p in mirrors.values { p.interrupt() }; for s in wanted { retryAt[s] = Date().addingTimeInterval(1.5) } }
 
     private func relaunch() {
-        for d in devices where d.online && wanted.contains(d.id) && mirrors[d.id] == nil {
+        for d in devices where d.online && wanted.contains(d.id) && mirrors[d.id] == nil && (d.guest == nil || Consent.shared.has(d.id, .screen)) {
             if let r = retryAt[d.id], r > Date() { continue }
             launch(d)
         }
@@ -294,7 +378,7 @@ final class DeviceManager: ObservableObject {
                 }
                 guard self.wanted.contains(d.id) else { return }
                 self.fails[d.id] = -began.timeIntervalSinceNow > 20 ? 1 : (self.fails[d.id] ?? 0) + 1
-                if self.fails[d.id]! > 4 { self.wanted.remove(d.id); self.message = "\(d.name) 화면을 열지 못했어요. 폰 잠금을 풀고 다시 켜 주세요." }
+                if self.fails[d.id]! > 4 { self.wanted.remove(d.id); self.message = L("\(d.name) 화면을 열지 못했어요. 폰 잠금을 풀고 다시 켜 주세요.", "Could not open \(d.name). Unlock the phone and try again.") }
                 self.retryAt[d.id] = Date().addingTimeInterval(2)
             }
         }

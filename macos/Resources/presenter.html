@@ -43,7 +43,7 @@ footer button{height:64px;border-radius:16px;font-size:19px;font-weight:700;back
 <div id="msg"><img id="logo2" alt=""><div></div><small></small></div>
 <video id="v" playsinline muted loop style="position:fixed;width:1px;height:1px;opacity:.01;bottom:0"></video>
 <script>
-const $=s=>document.querySelector(s),Q=new URLSearchParams(location.search),K='k='+encodeURIComponent(Q.get('k'));
+const EN=!navigator.language.startsWith('ko'),T=(a,b)=>EN?b:a,$=s=>document.querySelector(s),Q=new URLSearchParams(location.search),K='k='+encodeURIComponent(Q.get('k'));
 $('#logo').src=$('#logo2').src='/tiger.png?'+K;
 let S={},base=0,at=0,key='',fs=+(localStorage.fs||30),wantScreen=Q.get('v')==='screen';
 if(localStorage.light==='1')document.body.classList.add('light');
@@ -52,9 +52,10 @@ $('#minus').onclick=()=>{fs=Math.max(16,fs-3);size()};$('#plus').onclick=()=>{fs
 $('#theme').onclick=()=>{localStorage.light=document.body.classList.toggle('light')?'1':'0'};
 const cmd=a=>fetch('/cmd?a='+a+'&'+K,{method:'POST'}).catch(()=>{});
 $('#go').onclick=()=>cmd('next');$('#back').onclick=()=>cmd('prev');$('#time').onclick=()=>cmd('reset');
+if(EN){document.documentElement.lang='en';document.title='BAEKCo';for(const[q,t]of[['#back','Back'],['#go','Next'],['#minus','A−'],['#plus','A+'],['#start','Keep screen on'],['#screen p','Tap for full screen'],['#screen button','Script']])$(q).textContent=t}
 addEventListener('keydown',e=>{if(['ArrowRight','PageDown',' '].includes(e.key))cmd('next');if(['ArrowLeft','PageUp'].includes(e.key))cmd('prev')});
-const text={closed:['PowerPoint를 열어 주세요','맥에서 발표 파일을 열면 대본이 바로 나와요'],none:['발표 파일을 기다리는 중','맥에서 발표 파일을 열거나 대본을 넣어 주세요'],
- denied:['맥에서 허용이 필요해요','시스템 설정 → 개인정보 보호 및 보안 → 자동화 → BAEKCo'],off:['맥에서 대본 화면을 껐어요','다시 켜면 이어서 나와요'],lost:['맥과 연결이 끊겼어요','다시 연결하는 중…']};
+const text={closed:[T('PowerPoint를 열어 주세요','Open PowerPoint'),T('맥에서 발표 파일을 열면 대본이 바로 나와요','The script appears when you open a presentation on your Mac')],none:[T('발표 파일을 기다리고 있어요','Waiting for a presentation'),T('맥에서 발표 파일을 열거나 대본을 넣어 주세요','Open a presentation or type a script on your Mac')],
+ denied:[T('맥에서 허용이 필요해요','Permission needed on your Mac'),T('시스템 설정 → 개인정보 보호 및 보안 → 자동화 → BAEKCo','System Settings → Privacy & Security → Automation → BAEKCo')],off:[T('맥에서 발표 대본을 껐어요','The script is off on your Mac'),T('다시 켜면 이어서 나와요','Turn it on again to continue')],lost:[T('맥과 연결이 끊겼어요','Disconnected from your Mac'),T('다시 연결하고 있어요','Reconnecting')]};
 function msg(k){const m=text[k];$('#msg').style.display=m?'flex':'none';if(m){$('#msg div').textContent=m[0];$('#msg small').textContent=m[1]}}
 function showScreen(on){const i=$('#screen img');$('#screen').style.display=on?'block':'none';
  if(on){if(!i.src)i.src='/screen?'+K+'&t='+Date.now()}else if(i.src){i.removeAttribute('src')}}
@@ -66,8 +67,8 @@ function draw(s){S=s;base=s.elapsed;at=performance.now();
  msg(s.status==='ok'||(wantScreen&&s.display)?'':s.status);if(s.status!=='ok')return;
  $('#num').innerHTML='';$('#num').append(String(s.index));const t=document.createElement('span');t.textContent=' / '+s.count;$('#num').append(t);
  $('#bar i').style.width=(s.count?100*s.index/s.count:0)+'%';$('#head').textContent=s.heading;
- const n=$('#notes');n.textContent=s.notes||'이 장에는 대본이 없어요';n.className=s.notes?'':'none';
- const p=$('#next p');p.innerHTML='';const b=document.createElement('b');b.textContent=s.index<s.count?'다음  ':'마지막 장이에요';p.append(b,s.index<s.count?[s.nextHeading,s.nextNotes].filter(Boolean).join(' · '):'');
+ const n=$('#notes');n.textContent=s.notes||T('이 슬라이드에는 대본이 없어요','No notes on this slide');n.className=s.notes?'':'none';
+ const p=$('#next p');p.innerHTML='';const b=document.createElement('b');b.textContent=s.index<s.count?T('다음  ','Next  '):T('마지막 슬라이드예요','Last slide');p.append(b,s.index<s.count?[s.nextHeading,s.nextNotes].filter(Boolean).join(' · '):'');
  const k=s.title+'|'+s.index;if(k!==key){key=k;$('main').scrollTop=0}}
 setInterval(()=>{const t=Math.floor(S.live?base+(performance.now()-at)/1000:0),m=x=>String(x).padStart(2,'0');$('#time').textContent=(t>=3600?Math.floor(t/3600)+':':'')+m(Math.floor(t/60)%60)+':'+m(t%60)},250);
 let lost;function listen(){const e=new EventSource('/events?'+K);e.onmessage=m=>{clearTimeout(lost);lost=0;draw(JSON.parse(m.data))};

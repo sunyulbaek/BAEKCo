@@ -18,7 +18,7 @@ final class Photos: ObservableObject {
         timer = .scheduledTimer(withTimeInterval: 4, repeats: true) { [weak self] _ in self?.tick() }
     }
     private func tick() {
-        let d = DeviceManager.shared.devices.filter(\.online)
+        let d = DeviceManager.shared.devices.filter { $0.online && $0.guest == nil }      // 손님 폰은 절대 자동으로 가져오지 않는다
         ready.formIntersection(d.map(\.id))
         guard auto, !busy, !d.isEmpty else { return }
         busy = true; let first = d.filter { !ready.contains($0.id) }.map(\.id); ready.formUnion(first)
@@ -30,20 +30,32 @@ final class Photos: ObservableObject {
     }
     private func run(_ d: Device, _ args: [String]) -> Int {
         guard let t = d.transport, let s = Bundle.main.path(forResource: "photos", ofType: "sh") else { return 0 }
-        let o = Shell.run("/bin/bash", [s] + args, timeout: 600, extra: ["BAEKCO_SERIAL": t, "BAEKCO_ID": d.id]).out
+        let o = Shell.run("/bin/bash", [s] + args, timeout: 600, extra: ["BAEKCO_SERIAL": t, "BAEKCO_ID": d.id, "BAEKCO_GUEST": d.guest == nil ? "" : "1"]).out
         return o.split(separator: "\n").first.flatMap { Int($0) } ?? 0
     }
-    func bring(_ args: [String]) {
-        let d = DeviceManager.shared.devices.filter(\.online)
-        guard !d.isEmpty else { result = "연결된 기기가 없어요. 먼저 기기를 연결해 주세요."; return }
+    func bring(_ args: [String], only: Device? = nil) {
+        let d = only.map { [$0] } ?? DeviceManager.shared.devices.filter { $0.online && $0.guest == nil }
+        guard !d.isEmpty else { result = L("연결된 내 기기가 없어요. 먼저 기기를 연결해 주세요.", "None of your devices is connected."); return }
         working = true; result = ""
         q.async {
             let n = d.reduce(0) { $0 + self.run($1, args) }
-            DispatchQueue.main.async { self.working = false; if n == 0 { self.result = "새로 가져올 사진이 없어요" } else { self.done(n) } }
+            DispatchQueue.main.async { self.working = false; if n == 0 { self.result = L("새로 가져올 사진이 없어요", "No new photos") } else { self.done(n) } }
+        }
+    }
+    /// 맥의 파일을 폰의 Download 폴더로
+    func send(to d: Device) {
+        guard let t = d.transport else { return }
+        let p = NSOpenPanel(); p.allowsMultipleSelection = true; p.canChooseDirectories = false; p.prompt = L("보내기", "Send")
+        guard p.runModal() == .OK, !p.urls.isEmpty else { return }
+        working = true; result = ""; let u = p.urls
+        q.async {
+            let n = u.filter { Shell.run("adb", ["-s", t, "push", $0.path, "/sdcard/Download/"], timeout: 1800).ok }.count
+            Shell.run("adb", ["-s", t, "shell", "content call --uri content://media --method scan_volume --arg external_primary"], timeout: 20)
+            DispatchQueue.main.async { self.working = false; self.result = n == u.count ? L("\(n)개를 폰의 Download 폴더로 보냈어요", "Sent \(n) to the phone’s Download folder") : L("\(u.count)개 중 \(n)개만 보냈어요. 연결을 확인하고 다시 보내 주세요.", "Sent \(n) of \(u.count). Check the connection and try again.") }
         }
     }
     private func done(_ n: Int) {
-        result = n == 1 ? "1장을 가져왔어요. ⌘V로 바로 붙여넣을 수 있어요" : "\(n)장을 가져왔어요"; reload()
+        result = n == 1 ? L("1장을 가져왔어요. ⌘V로 바로 붙여 넣을 수 있어요", "Got 1 photo. Press ⌘V to paste it") : L("\(n)장을 가져왔어요", "Got \(n) photos"); reload()
     }
     private func notify() {
         Shell.make("/usr/bin/osascript", ["-e", "display notification \"\(result)\" with title \"\(APP)\""]).map { try? $0.run() }

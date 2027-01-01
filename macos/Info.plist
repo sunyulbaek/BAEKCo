@@ -15,9 +15,22 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.0.0</string>
+	<string>2.2.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>CFBundleURLName</key>
+			<string>com.baekcode.baekco</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.baekcode.baekco</string>
+			</array>
+		</dict>
+	</array>
 	<key>CFBundleVersion</key>
-	<string>20</string>
+	<string>22</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.utilities</string>
 	<key>LSMinimumSystemVersion</key>
@@ -28,10 +41,11 @@
 	<array>
 		<string>_adb-tls-connect._tcp</string>
 		<string>_adb-tls-pairing._tcp</string>
+		<string>_baekco._tcp</string>
 	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2027 BAEKCODE (백코드) · Developed by Sunyul Baek</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>폰을 찾아 연결하고, 폰·태블릿에 대본과 보조 화면을 보여줍니다.</string>
+	<string>폰을 찾아 연결하고, 폰·태블릿에 대본과 보조 화면을 보여주고, 폰을 조이스틱으로 씁니다.</string>
 </dict>
 </plist>

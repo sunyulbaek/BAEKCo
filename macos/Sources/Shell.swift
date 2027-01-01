@@ -85,7 +85,32 @@ enum Net {
         func f(_ k: String) -> String? { o.split(separator: "\n").first { $0.contains(k) }?.split(separator: ":").last.map { $0.trimmingCharacters(in: .whitespaces) } }
         return (f("gateway:"), f("interface:"))
     }
+    /// 여러 주소를 한꺼번에 두드려 열린 곳만 돌려준다. 254개도 ms 안에 끝난다
+    static func sweep(_ hosts: [String], _ port: UInt16 = 5555, ms: Int = 700) -> [String] {
+        var fds: [pollfd] = [], who: [String] = [], open: [String] = []
+        for h in hosts {
+            var a = sockaddr_in(); a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); a.sin_family = sa_family_t(AF_INET); a.sin_port = port.bigEndian
+            guard inet_pton(AF_INET, h, &a.sin_addr) == 1 else { continue }
+            let s = socket(AF_INET, SOCK_STREAM, 0); guard s >= 0 else { break }
+            _ = fcntl(s, F_SETFL, O_NONBLOCK)
+            let r = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.connect(s, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+            if r == 0 { open.append(h); close(s) } else if errno == EINPROGRESS { fds.append(pollfd(fd: s, events: Int16(POLLOUT), revents: 0)); who.append(h) } else { close(s) }
+        }
+        let end = CFAbsoluteTimeGetCurrent() + Double(ms) / 1000; var left = fds.count
+        while left > 0 {
+            let w = Int32((end - CFAbsoluteTimeGetCurrent()) * 1000); guard w > 0, poll(&fds, nfds_t(fds.count), w) > 0 else { break }
+            for i in fds.indices where fds[i].fd >= 0 && fds[i].revents != 0 {
+                var e: Int32 = 0, n = socklen_t(4); getsockopt(fds[i].fd, SOL_SOCKET, SO_ERROR, &e, &n)
+                if e == 0 { open.append(who[i]) }; close(fds[i].fd); fds[i].fd = -1; left -= 1
+            }
+        }
+        for f in fds where f.fd >= 0 { close(f.fd) }
+        return open
+    }
     static func open(_ host: String, _ port: Int = 5555, wait: Int = 1) -> Bool {
         Shell.run("/usr/bin/nc", ["-z", "-G", "\(wait)", host, "\(port)"], timeout: Double(wait) + 2).ok
     }
 }
+
+/// 폰에 보이는 이 맥의 이름
+let MAC_NAME = ProcessInfo.processInfo.environment["BAEKCO_NAME"] ?? Host.current().localizedName ?? "Mac"
