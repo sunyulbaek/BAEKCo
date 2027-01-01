@@ -54,7 +54,7 @@ function layout(){const[l,r,t,b]=box;
  g.menu={x:g.mid,y:my,r:tr};return g}
 /* 화면 대신 보여 줄 말. 비어 있으면 화면이 나오는 중 */
 function waiting(){return!on?T('맥과 다시 연결하는 중','Reconnecting to your Mac'):vstate==='none'?T('맥에서 시작하면 화면이 나와요','Start on your Mac to see it here'):vstate==='permission'?T('맥 주인이 화면 기록을 켜야 해요','Screen Recording is off on the Mac'):shown?'':T('맥 화면을 불러오는 중','Loading the screen')}
-function flip(){view=!view;store.view=view?'1':'0';if(view){shown=false;vstate=''}look();arrange(true)}
+function flip(){view=!view;store.view=view?'1':'0';if(view){shown=false;vstate='';drawn=0}look();arrange(true)}
 function look(){if(ws&&ws.readyState===1&&joined)ws.send(view&&!document.hidden?'v1':'v0')}
 const face0=new Image();face0.onload=()=>draw();
 const probe=document.createElement('div');probe.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.append(probe);
@@ -127,7 +127,7 @@ function paint(){queued=false;if(!g.R)return;const sat=on&&seat>0,k=sat?color:'#
 let drawn=0;
 async function picture(b,me){const n=new DataView(b).getUint32(0),blob=new Blob([new Uint8Array(b,4)],{type:'image/jpeg'});
  try{let i;if(self.createImageBitmap)i=await createImageBitmap(blob);else{i=new Image();i.src=URL.createObjectURL(blob);await i.decode();URL.revokeObjectURL(i.src)}
-  if(view&&n>drawn&&me===ws){drawn=n;if(pic.width!==i.width||pic.height!==i.height){pic.width=i.width;pic.height=i.height}pc.drawImage(i,0,0);const r=i.width/i.height,first=!shown;shown=true;if(Math.abs(r-aspect)>.02){aspect=r;arrange(true)}else if(first){frame();draw()}}
+  if(view&&(n>drawn||drawn-n>60)&&me===ws){drawn=n;if(pic.width!==i.width||pic.height!==i.height){pic.width=i.width;pic.height=i.height}pc.drawImage(i,0,0);const r=i.width/i.height,first=!shown;shown=true;if(Math.abs(r-aspect)>.02){aspect=r;arrange(true)}else if(first){frame();draw()}}
   i.close&&i.close()}catch(_){}
  if(me.readyState===1)me.send('a'+n)}
 /* ---- 연결 ---- */

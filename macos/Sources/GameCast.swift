@@ -8,6 +8,8 @@ final class GameCast {
     private static let apps = [ProcessInfo.processInfo.environment["BAEKCO_GAME"] ?? "com.baekcode.baekgame.play"]      // 환경 변수는 시험용
     // 아래는 모두 메인에서
     private var wanted = Set<ObjectIdentifier>(), casts: [String: Cast] = [:], told: [ObjectIdentifier: String] = [:]
+    private var spare: [String: Double] = [:]            // 아무도 안 보게 된 줄기와 그때. 잠깐 두었다가 멈춘다(다시 켜거나 배치가 바뀌어도 바로 나오게)
+    private static let linger = 4.0
     private var timer: Timer?, window: SCWindow?, asking = false
     private var server: Server { Presenter.shared.server }
 
@@ -15,8 +17,7 @@ final class GameCast {
         DispatchQueue.main.async {
             if on { self.wanted.insert(id) } else { self.wanted.remove(id) }
             self.told[id] = nil
-            if self.wanted.isEmpty { self.timer?.invalidate(); self.timer = nil }
-            else if self.timer == nil { self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.look() } }
+            if self.timer == nil, !self.wanted.isEmpty { self.timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.look() } }
             self.look()
         }
     }
@@ -24,7 +25,11 @@ final class GameCast {
     private func look() { PadHub.shared.views { v in self.arrange(v) } }
 
     private func arrange(_ v: PadHub.View) {
-        guard !wanted.isEmpty else { stopAll(); window = nil; return }
+        if wanted.isEmpty {
+            trim([])
+            if casts.isEmpty { timer?.invalidate(); timer = nil; window = nil }
+            return
+        }
         guard CGPreflightScreenCaptureAccess() else { stopAll(); wanted.forEach { tell($0, "permission") }; return }
         guard let (id, frame, scale, full) = Self.find() else { stopAll(); window = nil; wanted.forEach { tell($0, "none") }; return }
         guard let win = window, win.windowID == id else {
@@ -53,15 +58,27 @@ final class GameCast {
                 let c = self.casts[k] ?? Cast(self.server.queue); self.casts[k] = c
                 c.show(win, src, scale); self.server.watch(id, c.pipe, c.stills); self.tell(id, "on")
             }
-            for (k, c) in self.casts where !use.contains(k) { c.stop(); self.casts[k] = nil }
+            self.trim(use)
+        }
+    }
+    private func trim(_ use: Set<String>) {
+        let now = CFAbsoluteTimeGetCurrent()
+        for (k, c) in casts {
+            if use.contains(k) { spare[k] = nil } else if let t = spare[k] { if now - t > Self.linger { c.stop(); casts[k] = nil; spare[k] = nil } } else { spare[k] = now }
         }
     }
     private func tell(_ id: ObjectIdentifier, _ s: String) { if told[id] != s { told[id] = s; server.tell(id, ["t": "view", "state": s]) } }
-    private func stopAll() { casts.values.forEach { $0.stop() }; casts = [:]; for id in wanted { server.watch(id, nil, nil) } }
+    private func stopAll() { casts.values.forEach { $0.stop() }; casts = [:]; spare = [:]; for id in wanted { server.watch(id, nil, nil) } }
 
     /// 게임 창: 번호, 크기, 화면 배율, 전체 화면인지
     private static func find() -> (CGWindowID, CGRect, CGFloat, Bool)? {
-        let pids = Set(NSWorkspace.shared.runningApplications.filter { apps.contains($0.bundleIdentifier ?? "") }.map(\.processIdentifier))
+        var pids = Set(NSWorkspace.shared.runningApplications.filter { apps.contains($0.bundleIdentifier ?? "") }.map(\.processIdentifier))
+        // 게임이 여러 개 떠 있으면 BAEKGAME 이 직접 띄운 것만
+        if pids.count > 1 {
+            let hubs = Set(NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier == "com.baekcode.baekgame" }.map(\.processIdentifier))
+            let own = pids.filter { p in var i = proc_bsdinfo(); return proc_pidinfo(p, PROC_PIDTBSDINFO, 0, &i, Int32(MemoryLayout<proc_bsdinfo>.size)) > 0 && hubs.contains(Int32(bitPattern: i.pbi_ppid)) }
+            if !own.isEmpty { pids = own }
+        }
         guard !pids.isEmpty, let l = CGWindowListCopyWindowInfo([.excludeDesktopElements], kCGNullWindowID) as? [[CFString: Any]] else { return nil }
         let all: [(CGWindowID, CGRect, Bool)] = l.compactMap { w in
             guard let p = w[kCGWindowOwnerPID] as? Int32, pids.contains(p), w[kCGWindowLayer] as? Int == 0 || w[kCGWindowIsOnscreen] as? Bool == true, let n = w[kCGWindowNumber] as? CGWindowID,

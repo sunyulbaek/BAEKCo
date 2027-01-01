@@ -7,13 +7,15 @@ import ImageIO
 final class StillPipe {
     private let q: DispatchQueue, work = DispatchQueue(label: "game stills", qos: .userInteractive)
     private static let ci = CIContext(options: [.cacheIntermediates: false])
-    private static let steps: [(w: CGFloat, q: Double)] = [(480, 0.45), (640, 0.5), (800, 0.55), (960, 0.6)]
+    private static let steps: [(w: CGFloat, q: Double)] = [(560, 0.45), (720, 0.5), (840, 0.55), (960, 0.6)]
+    /// 그림 번호는 줄기가 바뀌어도 이어서 센다. 되돌아가면 폰이 옛 그림으로 알고 버린다
+    private static var serial = UInt32(truncatingIfNeeded: Int(Date().timeIntervalSince1970 - 1_798_000_000) * 64)      // 앱을 다시 켜도 앞선 번호보다 크다
     private var members: [ObjectIdentifier: WebSocket] = [:]
     private var latest: CVPixelBuffer?, shot: UInt32 = 0, busy = false, next = 0.0, later = false, step = 2, tuned = 0.0, good = 0
     init(_ q: DispatchQueue) { self.q = q }
     func enter(_ w: WebSocket) { members[ObjectIdentifier(w)] = w; w.sent = [:]; w.shot = 0; pump() }
     func leave(_ w: WebSocket) { members[ObjectIdentifier(w)] = nil; w.sent = [:] }
-    func push(_ px: CVPixelBuffer?) { latest = px; if px != nil { shot &+= 1; if !members.isEmpty { pump() } } }
+    func push(_ px: CVPixelBuffer?) { latest = px; if px != nil { Self.serial &+= 1; shot = Self.serial; if !members.isEmpty { pump() } } }
     func got(_ w: WebSocket, _ n: UInt32) {
         if let at = w.sent[n] { w.slow = w.slow * 0.85 + (CFAbsoluteTimeGetCurrent() - at) * 0.15 }
         w.sent = w.sent.filter { $0.key > n }; tune(); pump()
