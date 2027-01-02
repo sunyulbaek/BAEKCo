@@ -113,4 +113,5 @@ enum Net {
 }
 
 /// 폰에 보이는 이 맥의 이름
-let MAC_NAME = ProcessInfo.processInfo.environment["BAEKCO_NAME"] ?? Host.current().localizedName ?? "Mac"
+/// 다른 기기에 보이는 이 맥의 이름. 설정에서 바꿀 수 있다
+var MAC_NAME: String { ProcessInfo.processInfo.environment["BAEKCO_NAME"] ?? UserDefaults.standard.string(forKey: "macName").flatMap { $0.isEmpty ? nil : $0 } ?? Host.current().localizedName ?? "Mac" }

@@ -12,6 +12,7 @@ final class Account: ObservableObject {
     @Published private(set) var waiting = false            // 브라우저에서 로그인하는 중
     @Published private(set) var working = false
     @Published var note = ""
+    @Published private(set) var ready = false              // 지난 로그인을 확인했나
 
     private static let base = URL(string: "https://wkmbimmrkmeavmzpbmrx.supabase.co")!
     private static let key = "sb_publishable_vUQajB2j_IuE8qsZ4h8x5Q_Axbzc_uK"      // 공개 키
@@ -27,8 +28,8 @@ final class Account: ObservableObject {
     // MARK: 시작 — 지난 로그인을 이어서
     func start() {
         DispatchQueue.global().async {
-            guard let d = Store.read(), let s = try? JSONDecoder().decode(Session.self, from: d) else { return }
-            DispatchQueue.main.async { self.session = s; self.show(s); Task { await self.refresh() } }
+            guard let d = Store.read(), let s = try? JSONDecoder().decode(Session.self, from: d) else { DispatchQueue.main.async { self.ready = true }; return }
+            DispatchQueue.main.async { self.ready = true; self.session = s; self.show(s); Task { await self.refresh(); Cloud.shared.start() } }
         }
         timer = Timer.scheduledTimer(withTimeInterval: 300, repeats: true) { _ in
             Task { @MainActor in if let e = self.session?.expires_at, e - Date().timeIntervalSince1970 < 900 { await self.refresh() } }
@@ -52,13 +53,13 @@ final class Account: ObservableObject {
         guard let code = q.first(where: { $0.name == "code" })?.value else { cancel(); note = L("로그인을 마치지 못했어요. 다시 해 주세요.", "Sign-in did not finish. Please try again."); return }
         waiting = false; verifier = nil; working = true
         Task { @MainActor in
-            do { let s = try await self.token("pkce", ["auth_code": code, "code_verifier": v]); self.keep(s); await self.load() }
+            do { let s = try await self.token("pkce", ["auth_code": code, "code_verifier": v]); self.keep(s); await self.load(); Cloud.shared.start() }
             catch { self.note = L("로그인을 마치지 못했어요. 인터넷을 확인하고 다시 해 주세요.", "Sign-in did not finish. Check your internet and try again."); dlog("sign in failed") }
             self.working = false
         }
     }
     func signOut() {
-        let t = session?.access_token; session = nil; me = nil; photo = nil; note = ""; Store.delete()
+        let t = session?.access_token; session = nil; me = nil; photo = nil; note = ""; Store.delete(); Cloud.shared.sync()
         if let t { Task { _ = try? await self.call("POST", "auth/v1/logout?scope=local", t, nil) } }      // 이 맥에서만
     }
 
@@ -107,6 +108,16 @@ final class Account: ObservableObject {
         if let bearer { r.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
         if let prefer { r.setValue(prefer, forHTTPHeaderField: "Prefer") }
         if let body { r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.httpBody = try JSONSerialization.data(withJSONObject: body) }
+        let (d, a) = try await net.data(for: r); let c = (a as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(c) else { throw Refused(code: c) }
+        return d
+    }
+    /// 계정의 표 읽고 쓰기 (본인 줄만 보인다)
+    @MainActor func rest(_ method: String, _ path: String, _ body: Data? = nil) async throws -> Data {
+        if let e = session?.expires_at, e - Date().timeIntervalSince1970 < 60 { await refresh() }
+        guard let t = session?.access_token, let u = URL(string: Self.base.absoluteString + "/rest/v1/" + path) else { throw URLError(.userAuthenticationRequired) }
+        var r = URLRequest(url: u); r.httpMethod = method; r.setValue(Self.key, forHTTPHeaderField: "apikey"); r.setValue("Bearer " + t, forHTTPHeaderField: "Authorization")
+        if let body { r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("resolution=merge-duplicates,return=minimal", forHTTPHeaderField: "Prefer"); r.httpBody = body }
         let (d, a) = try await net.data(for: r); let c = (a as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(c) else { throw Refused(code: c) }
         return d
@@ -166,7 +177,7 @@ struct AccountPanel: View {
                     Face(size: 48)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(a.me?.name ?? L("BAEKCODE 계정", "BAEKCODE account")).font(.system(size: 16, weight: .bold))
-                        Text(a.me?.email ?? L("구글 계정 하나로 HotBoard, BAEKGAME과 이어져요", "One Google account for HotBoard and BAEKGAME")).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                        Text(a.me?.email ?? L("로그인하면 서버 목록과 별명이 폰과 다른 맥에도 따라와요", "Sign in to bring your servers and nicknames to your phone and other Macs")).font(.system(size: 12.5)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     if a.me != nil { Button(L("로그아웃", "Sign out")) { a.signOut() }.buttonStyle(Soft()) }

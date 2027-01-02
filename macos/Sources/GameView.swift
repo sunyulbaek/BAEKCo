@@ -130,7 +130,7 @@ struct StickRow: View {
             Spacer()
             Circle().fill(s.on && s.active ? Color.green : s.on ? .orange : Color.primary.opacity(0.2)).frame(width: 8, height: 8).accessibilityHidden(true)
             if !s.saved { Button(L("등록", "Register")) { Sticks.shared.register(s) }.buttonStyle(Solid()) }
-            else if editing { Button(L("저장", "Save")) { Sticks.shared.rename(s, name); editing = false }.buttonStyle(Soft()) }
+            else if editing { Button(L("취소", "Cancel")) { editing = false }.buttonStyle(Soft()); Button(L("저장", "Save")) { Sticks.shared.rename(s, name); editing = false }.buttonStyle(Solid()) }
             else { Menu { Button(L("이름 바꾸기", "Rename")) { name = s.name; editing = true }; Button(L("등록 해제", "Unregister")) { Sticks.shared.forget(s) } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(L("더 보기", "More")) }
         }.frame(minHeight: 36)
     }

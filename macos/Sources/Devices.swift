@@ -215,9 +215,15 @@ final class DeviceManager: ObservableObject {
         let list = saved.values.map { s -> Device in
             let u = usb[s.serial], w = wifi[s.serial], ip = w?.split(separator: ":").first.map(String.init) ?? ""
             let link: Link? = u != nil ? .usb : w == nil ? nil : ip == gw ? .hotspot : Net.isTailnet(ip) ? .remote : .wifi
-            return Device(id: s.serial, name: s.name, model: s.model, color: s.color, auto: s.auto, usb: u, wifi: w, link: link, battery: by[s.serial]?.battery, guest: s.guest, app: by[s.serial]?.app ?? 0)
+            return Device(id: s.serial, name: nicks[s.serial] ?? s.name, model: s.model, color: s.color, auto: s.auto, usb: u, wifi: w, link: link, battery: by[s.serial]?.battery, guest: s.guest, app: by[s.serial]?.app ?? 0)
         }.sorted { ($0.online ? 0 : 1, $0.name, $0.id) < ($1.online ? 0 : 1, $1.name, $1.id) }
         if list != devices { devices = list }
+    }
+    /// 사용자가 붙인 이름. 비우면 폰이 알려 준 이름으로 돌아간다
+    private var nicks = UserDefaults.standard.dictionary(forKey: "deviceNames") as? [String: String] ?? [:]
+    func rename(_ id: String, _ n: String) {
+        let t = String(n.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)); nicks[id] = t.isEmpty ? nil : t; UserDefaults.standard.set(nicks, forKey: "deviceNames")
+        if let i = devices.firstIndex(where: { $0.id == id }) { devices[i].name = nicks[id] ?? saved[id]?.name ?? devices[i].name }
     }
     private func store() { try? JSONEncoder().encode(Array(saved.values)).write(to: file, options: .atomic) }
 

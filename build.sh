@@ -21,6 +21,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 for A in arm64 x86_64; do swiftc -O "${SDK_FLAGS[@]}" -target $A-apple-macos14.0 "$SRC"/*.swift -o build/BAEKCo-$A & done; wait
 lipo -create build/BAEKCo-arm64 build/BAEKCo-x86_64 -output "$APP/Contents/MacOS/BAEKCo"
 cp macos/Info.plist "$APP/Contents/Info.plist"
+cp shared/* "$APP/Contents/Resources/"
 cp macos/Resources/* macos/photos.sh build/tiger.png "$APP/Contents/Resources/"; chmod +x "$APP/Contents/Resources/photos.sh"
 [ -f android/BAEKCo.apk ] && cp android/BAEKCo.apk "$APP/Contents/Resources/" && cp android/version.txt "$APP/Contents/Resources/BAEKCo-apk.txt"   # 폰 앱(Actions 에서 빌드)
 # 자체 인증서가 있으면 그것으로 서명: 다시 빌드해도 화면 녹화·손쉬운 사용 허용이 유지된다

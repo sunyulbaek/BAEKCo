@@ -1,0 +1,119 @@
+<!doctype html><!-- 서버 화면: 터미널(xterm.js)과 데스크탑(desk.py). 맥과 폰 앱이 함께 쓴다. 통신은 앱이 SSH 로 한다 -->
+<html lang="ko"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,interactive-widget=resizes-content">
+<link rel="stylesheet" href="xterm.css"><script src="xterm.js"></script><script src="unicode11.js"></script>
+<style>
+:root{--bg:#0b0b0d;--card:#1b1b20;--line:#2c2c33;--fg:#f6f6f4;--dim:#9c9ca4;--blue:#2f6fed;--green:#34a853;--red:#ff6b63}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}html,body{margin:0;height:100%;background:var(--bg);color:var(--fg);font:15px/1.4 -apple-system,"Apple SD Gothic Neo","Noto Sans KR",Roboto,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none}
+body{display:flex;flex-direction:column}button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:pointer}button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+header{display:flex;align-items:center;gap:10px;padding:8px 12px;flex:none}#back{display:flex;align-items:center;gap:4px;height:40px;padding:0 12px 0 6px;border-radius:12px;font-weight:600}#back:active{background:var(--card)}
+#who{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font-weight:700;font-size:16px}#who b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#dot{width:8px;height:8px;border-radius:4px;background:#6a6a72;flex:none}#dot.on{background:var(--green)}#dot.try{background:#e0a030}
+.seg{display:flex;background:var(--card);border-radius:12px;padding:3px}.seg button{height:34px;padding:0 14px;border-radius:9px;color:var(--dim);font-weight:600;display:flex;align-items:center;gap:6px}.seg button.on{background:#3a3a43;color:var(--fg)}
+.ic{width:40px;height:40px;border-radius:12px;display:grid;place-items:center}.ic:active{background:var(--card)}svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+main{flex:1;min-height:0;position:relative}#term,#desk{position:absolute;inset:0}#term{padding:4px 8px 0}#desk{background:#000;overflow:hidden;touch-action:none}#desk canvas{position:absolute;left:0;top:0;transform-origin:0 0}#cur{position:absolute;left:0;top:0;width:18px;height:26px;pointer-events:none;display:none}
+.off{visibility:hidden}.xterm{height:100%}.xterm-viewport{background:transparent!important}
+#cover{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;background:#0b0b0df2;z-index:5}#cover.on{display:flex}#cover h2{font-size:21px;margin:0 0 8px}#cover p{margin:0;color:var(--dim);max-width:420px;white-space:pre-line}#cover div{display:flex;gap:10px;margin-top:22px}
+.b{height:48px;padding:0 20px;border-radius:14px;font-weight:600;background:transparent;border:1.5px solid #47474f}.b.go{background:var(--blue);border-color:var(--blue);color:#fff}.b:active{opacity:.75}
+#bar{flex:none;display:none;border-top:1px solid var(--line);background:#121215}#keys{display:flex;gap:6px;overflow-x:auto;padding:8px 10px 0;scrollbar-width:none}#keys::-webkit-scrollbar{display:none}#keys button{flex:none;min-width:44px;height:40px;padding:0 12px;border-radius:10px;background:var(--card);font-weight:600;font-size:14px}#keys button:active{background:#3a3a43}#keys button.on{background:var(--blue);color:#fff}
+#say{display:flex;gap:8px;padding:8px 10px}#say input{flex:1;min-width:0;height:46px;border-radius:12px;border:1.5px solid var(--line);background:#0b0b0d;color:var(--fg);font-size:16px;padding:0 14px;outline:none;-webkit-user-select:text;user-select:text}#say input:focus{border-color:var(--blue)}#say .b{height:46px;padding:0 18px}
+.phone #bar{display:block}
+#menu{position:absolute;right:10px;top:4px;z-index:9;background:#232329;border:1px solid #33333b;border-radius:16px;padding:6px;display:none;min-width:230px;box-shadow:0 12px 40px #000a}#menu.on{display:block}#menu button{display:flex;width:100%;align-items:center;gap:12px;height:46px;padding:0 12px;border-radius:10px;text-align:left}#menu button:active,#menu button:hover{background:#33333b}#menu .red{color:var(--red)}#menu hr{border:0;border-top:1px solid #33333b;margin:6px 4px}
+#tip{position:absolute;left:50%;bottom:16px;transform:translateX(-50%);background:#26262df2;padding:10px 16px;border-radius:12px;font-weight:600;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;z-index:6;white-space:nowrap;max-width:94%;overflow:hidden;text-overflow:ellipsis}#tip.on{opacity:1}
+@media(max-width:520px){.seg button{padding:0 12px}#back span{display:none}#back{padding:0 8px}}
+</style>
+<header><button id="back"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg><span></span></button><div id="who"><i id="dot"></i><b></b></div><div class="seg" role="tablist"><button id="tt" role="tab"></button><button id="td" role="tab"></button></div><button class="ic" id="more"><svg viewBox="0 0 24 24"><path d="M5.5 12h.01M12 12h.01M18.5 12h.01" stroke-width="2.8"/></svg></button></header>
+<main><div id="term"></div><div id="desk" class="off"><canvas></canvas><svg id="cur" viewBox="0 0 14 21" style="stroke:#fff;stroke-width:1.4;fill:#0b0b0d"><path d="M1 1v17l4.1-3.7 2.8 6.3 2.7-1.2-2.7-6.1 5.4-.2z"/></svg></div><div id="menu"></div><div id="cover"><h2></h2><p></p><div></div></div><div id="tip"></div></main>
+<div id="bar"><div id="keys"></div><form id="say"><input autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="enter"><button class="b go"></button></form></div>
+<script>
+const $=s=>document.querySelector(s),post=o=>window.Bridge?Bridge.post(JSON.stringify(o)):window.webkit?.messageHandlers?.b?webkit.messageHandlers.b.postMessage(o):console.log('post',JSON.stringify(o).slice(0,200));
+let S={name:'',gui:false,phone:false,ko:true},view='term',L=(a,b)=>S.ko?a:b,st={term:'',desk:''},why={};
+const enc=new TextEncoder(),b64=u=>{let s='';for(let i=0;i<u.length;i+=8192)s+=String.fromCharCode(...u.subarray(i,i+8192));return btoa(s)},un=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+// ---- 터미널 ----
+let term=null,size=13,canvasW=0;
+function makeTerm(){term=new Terminal({allowProposedApi:true,fontFamily:'Menlo,"D2Coding","Noto Sans Mono CJK KR",monospace',fontSize:size,lineHeight:1.15,cursorBlink:true,scrollback:5000,macOptionIsMeta:true,theme:{background:'#0b0b0d',foreground:'#ececea',cursor:'#f6f6f4',selectionBackground:'#2f6fed66',black:'#1b1b20',red:'#ff6b63',green:'#5ec97a',yellow:'#e8c35a',blue:'#6aa5ff',magenta:'#c792ea',cyan:'#5fd0d0',white:'#d8d8d6',brightBlack:'#7a7a82'}});
+ try{term.loadAddon(new Unicode11Addon.Unicode11Addon());term.unicode.activeVersion='11'}catch(e){}
+ term.open($('#term'));term.onData(d=>send(d));term.onBinary(d=>post({t:'in',d:btoa(d)}));if(S.phone)term.textarea.setAttribute('inputmode','none');fit()}
+const send=s=>post({t:'in',d:b64(enc.encode(s))});
+function cell(){const d=term?._core?._renderService?.dimensions?.css?.cell;return d&&d.width?d:{width:size*.6,height:size*1.2}}
+let sent='';
+function fit(){if(!term)return;const e=$('#term'),c=cell(),w=e.clientWidth-16-(S.phone?0:10),h=e.clientHeight-6;if(w<50||h<40)return;const cols=Math.max(20,Math.floor(w/c.width)),rows=Math.max(4,Math.floor(h/c.height));if(cols!==term.cols||rows!==term.rows)term.resize(cols,rows);const k=cols+'x'+rows;if(k!==sent){sent=k;post({t:'size',c:cols,r:rows})}}
+function font(d){size=Math.min(26,Math.max(8,size+d));if(term){term.options.fontSize=size;requestAnimationFrame(fit)}post({t:'keep',k:'font',v:size})}
+// 폰: 손가락으로 지난 내용 보기. tmux 처럼 마우스를 받는 프로그램에는 휠로 보낸다
+(()=>{let y=0,acc=0,d0=0,f0=0;const e=$('#term');e.addEventListener('touchstart',v=>{y=v.touches[0].clientY;acc=0;if(v.touches.length==2){d0=Math.hypot(v.touches[0].clientX-v.touches[1].clientX,v.touches[0].clientY-v.touches[1].clientY);f0=size}},{passive:true});
+ e.addEventListener('touchmove',v=>{v.preventDefault();if(v.touches.length==2){const d=Math.hypot(v.touches[0].clientX-v.touches[1].clientX,v.touches[0].clientY-v.touches[1].clientY),n=Math.round(f0*d/d0);if(n!==size)font(n-size);return}
+  const n=v.touches[0].clientY;acc+=n-y;y=n;const h=cell().height;while(Math.abs(acc)>=h){const up=acc>0;acc-=up?h:-h;if(term.modes.mouseTrackingMode!=='none')send(`\x1b[<${up?64:65};1;1M`);else term.scrollLines(up?-1:1)}},{passive:false})})();
+// ---- 데스크탑 ----
+const cv=$('#desk canvas'),cx=cv.getContext('2d'),curE=$('#cur');let D=null,z=1,ox=0,oy=0,px=0,py=0,queue=Promise.resolve();
+const dk=s=>post({t:'desk',d:s});
+function base(){const e=$('#desk');return D?Math.min(e.clientWidth/D.w,e.clientHeight/D.h):1}
+function place(){if(!D)return;const e=$('#desk'),k=base()*z,w=D.w*k,h=D.h*k,W=e.clientWidth,H=e.clientHeight;ox=w<=W?(W-w)/2:Math.min(0,Math.max(W-w,ox));oy=h<=H?(H-h)/2:Math.min(0,Math.max(H-h,oy));cv.style.transform=`translate(${ox}px,${oy}px) scale(${k})`;curE.style.transform=`translate(${ox+px*k}px,${oy+py*k}px)`;curE.style.display=S.phone?'block':'none'}
+function follow(){if(z<1.02)return;const e=$('#desk'),k=base()*z,x=ox+px*k,y=oy+py*k,mx=e.clientWidth*.25,my=e.clientHeight*.25;if(x<mx)ox+=mx-x;else if(x>e.clientWidth-mx)ox+=e.clientWidth-mx-x;if(y<my)oy+=my-y;else if(y>e.clientHeight-my)oy+=e.clientHeight-my-y}
+function frame(u){const t=String.fromCharCode(u[0]),v=new DataView(u.buffer,u.byteOffset);
+ if(t==='S'){D=JSON.parse(new TextDecoder().decode(u.subarray(1)));cv.width=D.w;cv.height=D.h;px=D.w/2;py=D.h/2;z=1;place();state('desk','on');if(D.fresh)tip(L('바탕화면을 켜는 중이에요','Starting the desktop'))}
+ else if(t==='F'){const x=v.getUint16(1),y=v.getUint16(3);const p=createImageBitmap(new Blob([u.subarray(9)],{type:'image/jpeg'}));queue=queue.then(()=>p).then(i=>{cx.drawImage(i,x,y);i.close()}).catch(()=>{}).then(()=>dk('a'))}
+ else if(t==='C'){if(!finger){px=v.getUint16(1);py=v.getUint16(3);follow();place()}}
+ else if(t==='E')state('desk','err',new TextDecoder().decode(u.subarray(1)))}
+let finger=false;
+// 맥: 마우스와 자판 그대로
+(()=>{const e=$('#desk'),pt=v=>{const r=e.getBoundingClientRect(),k=base()*z;return[Math.round((v.clientX-r.left-ox)/k),Math.round((v.clientY-r.top-oy)/k)]};let last='';const mv=v=>{const[x,y]=pt(v),s=`m ${x} ${y}`;if(s!==last){last=s;dk(s)}};
+ e.addEventListener('mousemove',v=>{if(!S.phone)mv(v)});e.addEventListener('mousedown',v=>{if(S.phone)return;v.preventDefault();ime.focus();mv(v);dk('d '+[1,2,3][v.button])});addEventListener('mouseup',v=>{if(!S.phone&&view==='desk'&&st.desk==='on')dk('u '+[1,2,3][v.button])});e.addEventListener('contextmenu',v=>v.preventDefault());
+ e.addEventListener('wheel',v=>{v.preventDefault();dk(`w ${(-v.deltaX).toFixed(1)} ${(-v.deltaY).toFixed(1)}`)},{passive:false})})();
+const SYM={Enter:0xff0d,Backspace:0xff08,Tab:0xff09,Escape:0xff1b,Delete:0xffff,Home:0xff50,ArrowLeft:0xff51,ArrowUp:0xff52,ArrowRight:0xff53,ArrowDown:0xff54,PageUp:0xff55,PageDown:0xff56,End:0xff57,Shift:0xffe1,Control:0xffe3,Alt:0xffe9,Meta:0xffe3};for(let i=1;i<13;i++)SYM['F'+i]=0xffbd+i;
+const ime=document.createElement('textarea');ime.style.cssText='position:absolute;opacity:0;left:0;top:0;width:1px;height:1px';$('#desk').append(ime);
+ime.addEventListener('keydown',v=>{if(v.isComposing||v.keyCode===229)return;const k=SYM[v.key];if(v.metaKey&&v.key==='v'){v.preventDefault();post({t:'paste'});return}if(k){v.preventDefault();if(!v.repeat||k<0xffe1)dk(`k ${k} 1`);return}if((v.ctrlKey||v.metaKey||v.altKey)&&v.key.length===1){v.preventDefault();const c=v.key.toLowerCase().charCodeAt(0);dk(`k ${c} 1`);dk(`k ${c} 0`)}});
+ime.addEventListener('keyup',v=>{const k=SYM[v.key];if(k)dk(`k ${k} 0`)});ime.addEventListener('blur',()=>{for(const k of[0xffe1,0xffe3,0xffe9])if(st.desk==='on')dk(`k ${k} 0`)});
+const typed=()=>{if(ime.value){dk('t '+JSON.stringify(ime.value));ime.value=''}};ime.addEventListener('input',v=>{if(!v.isComposing)typed()});ime.addEventListener('compositionend',()=>setTimeout(typed,0));
+// 폰: 트랙패드와 같은 손동작
+(()=>{const e=$('#desk');let P=new Map,most=0,t0=0,moved=false,drag=false,mode=0,sx,sy,mx,my,sp=0,sp0=0,tap=0,tx=0,ty=0,lt=0,vx=0,vy=0,fl=0;
+ const mid=()=>{const a=[...P.values()];mx=a.reduce((s,p)=>s+p[0],0)/a.length;my=a.reduce((s,p)=>s+p[1],0)/a.length;if(a.length>1)sp=Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1])};
+ e.addEventListener('touchstart',v=>{if(!S.phone)return;v.preventDefault();cancelAnimationFrame(fl);closeMenu();for(const t of v.changedTouches)P.set(t.identifier,[t.clientX,t.clientY]);if(P.size===v.changedTouches.length){most=0;moved=drag=false;t0=v.timeStamp}most=Math.max(most,P.size);if(!moved)mode=0;finger=true;mid();sx=mx;sy=my;sp0=sp;lt=v.timeStamp;vx=vy=0},{passive:false});
+ e.addEventListener('touchmove',v=>{if(!S.phone||!P.size)return;v.preventDefault();const a=mx,b=my,os=sp;for(const t of v.changedTouches)if(P.has(t.identifier))P.set(t.identifier,[t.clientX,t.clientY]);mid();const dt=Math.min(60,Math.max(1,v.timeStamp-lt));lt=v.timeStamp;const dx=mx-a,dy=my-b;
+  if(P.size===1&&most===1){if(!moved){if(Math.hypot(mx-sx,my-sy)<4)return;moved=true;if(t0-tap<280&&Math.hypot(sx-tx,sy-ty)<48){drag=true;dk('d 1')}return}
+   const s=Math.min(1,Math.max(0,(Math.hypot(dx,dy)/dt-.12)/1.5)),g=(.8+2.7*s*s*(3-2*s))*(D?D.w/1700:1)/Math.pow(z,.7);px=Math.min(D.w-1,Math.max(0,px+dx*g));py=Math.min(D.h-1,Math.max(0,py+dy*g));dk(`m ${px.toFixed(0)} ${py.toFixed(0)}`);follow();place();return}
+  if(P.size===2&&most===2){if(!mode){if(Math.abs(sp-sp0)>22&&Math.abs(sp-sp0)>Math.hypot(mx-sx,my-sy)*1.3)mode=2;else if(Math.hypot(mx-sx,my-sy)>7)mode=1;else return;moved=true}
+   if(mode===2&&os){const n=Math.min(6,Math.max(1,z*sp/os)),k=base(),x=ox+px*k*z,y=oy+py*k*z,r=n/z;ox=x-(x-ox)*r;oy=y-(y-oy)*r;z=n;place()}else if(mode===1){dk(`w ${(dx*2.2).toFixed(1)} ${(dy*2.2).toFixed(1)}`);vx=vx*.6+dx*2.2/dt*.4;vy=vy*.6+dy*2.2/dt*.4}}},{passive:false});
+ const end=v=>{if(!S.phone)return;v.preventDefault();for(const t of v.changedTouches)P.delete(t.identifier);if(P.size){mid();if(most>1&&moved)mode=3;return}finger=false;
+  if(drag){dk('u 1');tap=0}else if(!moved&&v.type==='touchend'&&v.timeStamp-t0<260){const b=most===2?3:1;dk('d '+b);dk('u '+b);tap=most===1?v.timeStamp:0;tx=sx;ty=sy}
+  else if(most===2&&Math.hypot(vx,vy)>.3){let at=performance.now();const g=()=>{const n=performance.now(),d=Math.min(50,n-at);at=n;dk(`w ${(vx*d).toFixed(1)} ${(vy*d).toFixed(1)}`);vx*=Math.exp(-d/340);vy*=Math.exp(-d/340);if(Math.hypot(vx,vy)>.04)fl=requestAnimationFrame(g)};fl=requestAnimationFrame(g)}drag=false};
+ e.addEventListener('touchend',end,{passive:false});e.addEventListener('touchcancel',end,{passive:false})})();
+// ---- 아래 글자판 (폰) ----
+const mods={Control:false,Alt:false},KEYS=[['Esc','\x1b','Escape'],['Tab','\t','Tab'],['Ctrl',null,'Control'],['Alt',null,'Alt'],['←','D','ArrowLeft'],['↑','A','ArrowUp'],['↓','B','ArrowDown'],['→','C','ArrowRight'],['⌫','\x7f','Backspace'],['↵','\r','Enter'],['^C','\x03','^c'],['^D','\x04','^d'],['/','/','/'],['|','|','|'],['-','-','-'],['~','~','~'],['Home','H','Home'],['End','F','End'],['PgUp','5~','PageUp'],['PgDn','6~','PageDown']];
+function mod(k,on){mods[k]=on;document.querySelectorAll('#keys button').forEach(b=>{if(b.dataset.k===k){b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)}})}
+function tapKey(c){c=c.toLowerCase().charCodeAt(0);dk(`k ${c} 1`);dk(`k ${c} 0`)}
+function withMods(f){for(const k in mods)if(mods[k])dk(`k ${SYM[k]} 1`);f();for(const k in mods)if(mods[k]){dk(`k ${SYM[k]} 0`);mod(k,false)}}
+const latin=c=>{const i='ㅂㅈㄷㄱㅅㅛㅕㅑㅐㅔㅁㄴㅇㄹㅎㅗㅓㅏㅣㅋㅌㅊㅍㅠㅜㅡ'.indexOf(c);return i<0?c:'qwertyuiopasdfghjklzxcvbnm'[i]};
+function text(s){if(!s)return;if((mods.Control||mods.Alt)&&s.length===1)s=latin(s);if(view==='desk'){if((mods.Control||mods.Alt)&&s.length===1)withMods(()=>tapKey(s));else dk('t '+JSON.stringify(s));return}
+ if(mods.Control&&s.length===1){s=String.fromCharCode(s.toUpperCase().charCodeAt(0)&31);mod('Control',false)}if(mods.Alt){s='\x1b'+s;mod('Alt',false)}send(s)}
+for(const[n,s,k]of KEYS){const b=document.createElement('button');b.type='button';b.textContent=n;b.dataset.k=k;b.onpointerdown=e=>e.preventDefault();b.onclick=()=>{if(s===null){mod(k,!mods[k]);return}if(k!=='Backspace')fresh();else if(box.value){box.value=[...box.value].slice(0,-1).join('');typing();return}if(view==='desk'){if(k[0]==='^'&&k.length===2){dk(`k ${SYM.Control} 1`);tapKey(k[1]);dk(`k ${SYM.Control} 0`)}else if(SYM[k])withMods(()=>{dk(`k ${SYM[k]} 1`);dk(`k ${SYM[k]} 0`)});else text(k)}else if(s.length===1&&/[ABCDHF]/.test(s))send((term.modes.applicationCursorKeysMode&&!/[HF]/.test(s)?'\x1bO':'\x1b[')+(mods.Control?'1;5':'')+s),mod('Control',false);else if(s.length===2&&s[1]==='~')send('\x1b['+s);else text(s)};$('#keys').append(b)}
+// 치는 대로 바로 보낸다. 한글처럼 조합 중인 글자는 지우고 다시 쓴다
+const box=$('#say input');let was='';
+function typing(){const v=box.value;if((mods.Control||mods.Alt)&&v.length===was.length+1&&v.startsWith(was)){text(v.slice(-1));box.value=was;return}
+ const a=[...was],b=[...v];let i=0;while(i<a.length&&i<b.length&&a[i]===b[i])i++;const del=a.length-i,add=b.slice(i).join('');was=v;
+ if(view==='desk'){for(let n=0;n<del;n++){dk('k 65288 1');dk('k 65288 0')}if(add)dk('t '+JSON.stringify(add))}else if(del||add)send('\x7f'.repeat(del)+add)}
+function fresh(){was='';box.value=''}
+box.addEventListener('input',typing);box.addEventListener('keydown',e=>{if(e.key==='Backspace'&&!box.value){e.preventDefault();if(view==='desk'){dk('k 65288 1');dk('k 65288 0')}else send('\x7f')}});
+$('#say').onsubmit=e=>{e.preventDefault();typing();fresh();if(view==='desk'){dk('k 65293 1');dk('k 65293 0')}else send('\r')};
+// ---- 위 막대, 메뉴, 안내 ----
+function tip(s){const t=$('#tip');t.textContent=s;t.classList.add('on');clearTimeout(tip.t);tip.t=setTimeout(()=>t.classList.remove('on'),2600)}
+function go(v,first){if(v==='desk'&&!S.gui)return;view=v;fresh();closeMenu();$('#term').classList.toggle('off',v!=='term');$('#desk').classList.toggle('off',v!=='desk');$('#tt').classList.toggle('on',v==='term');$('#td').classList.toggle('on',v==='desk');$('#tt').setAttribute('aria-selected',v==='term');$('#td').setAttribute('aria-selected',v==='desk');$('#say input').placeholder=L('여기를 눌러 입력','Tap to type');post({t:'keep',k:'view',v});if(!st[v])open(v);if(v==='term'){fit();if(!S.phone)term?.focus()}else{place();if(!S.phone)ime.focus();if(S.phone&&!first)tip(L('밀어서 커서 움직이기, 톡 치면 클릭','Slide to move, tap to click'))}cover()}
+function open(k){st[k]='try';if(k==='term'){sent='';if(!term)makeTerm();else fit();post({t:'open',k,c:term.cols,r:term.rows})}else{const e=$('#desk');post({t:'open',k})}cover()}
+let tries={term:0,desk:0},timer={};
+function state(k,s,m){if(s==='on')tries[k]=0;st[k]=s;why[k]=m||'';if(s==='lost'&&tries[k]<5){const n=tries[k]++;clearTimeout(timer[k]);timer[k]=setTimeout(()=>{if(st[k]==='lost'&&k===view)open(k)},[300,1000,2000,4000,6000][n])}cover()}
+function cover(){const s=st[view],c=$('#cover'),[h,p,d]=c.children;$('#dot').className=s==='on'?'on':s==='try'||s==='lost'?'try':'';let a='',b='',B=[];
+ if(s==='try'&&!tries[view]){a='';if(view==='desk'){a=L('바탕화면을 여는 중','Opening the desktop')}else a=L('접속하는 중','Connecting')}
+ else if(s==='try'||s==='lost'){a=L('다시 연결하는 중','Reconnecting');b=L('하던 작업은 서버에 그대로 있어요','Your work is still running on the server');if(tries[view]>=5)B=[[L('서버 목록','All servers'),()=>post({t:'back'})],[L('다시 연결','Reconnect'),()=>{tries[view]=0;open(view)},1]]}
+ else if(s==='end'){a=L('터미널이 끝났어요','The terminal has closed');B=[[L('서버 목록','All servers'),()=>post({t:'back'})],[L('다시 열기','Open again'),()=>{term?.reset();open('term')},1]]}
+ else if(s==='err'){a=L('연결하지 못했어요','Could not connect');b=why[view];B=[[L('서버 목록','All servers'),()=>post({t:'back'})],[L('다시 연결','Try again'),()=>open(view),1]]}
+ c.classList.toggle('on',!!a);h.textContent=a;p.textContent=b;d.replaceChildren(...B.map(([t,f,g])=>{const e=document.createElement('button');e.className='b'+(g?' go':'');e.textContent=t;e.onclick=f;return e}))}
+const closeMenu=()=>$('#menu').classList.remove('on');
+function menu(){const m=$('#menu');if(m.classList.contains('on')){closeMenu();return}const I={plus:'M12 5v14M5 12h14',minus:'M5 12h14',paste:'M8 5H6v15h12V5h-2M9 3h6v4H9z',fit:'M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5',again:'M20 11a8 8 0 1 0-2.3 6M20 5v6h-6',stop:'M7 7h10v10H7z'};
+ const A=view==='term'?[['plus',L('글자 크게','Larger text'),()=>font(1),1],['minus',L('글자 작게','Smaller text'),()=>font(-1),1],['paste',L('붙여넣기','Paste'),()=>post({t:'paste'})]]:[['fit',L('화면 맞추기','Fit screen'),()=>{z=1;place()}],['paste',L('붙여넣기','Paste'),()=>post({t:'paste'})]];
+ A.push(['again',L('다시 연결','Reconnect'),()=>{post({t:'close',k:view});tries[view]=0;setTimeout(()=>open(view),200)}]);if(view==='desk')A.push(0,['stop',L('서버의 바탕화면 끄기','Shut down the desktop'),()=>{ask(L('바탕화면을 끌까요?','Shut down the desktop?'),L('그 안에 열어 둔 창이 모두 닫혀요.','All windows open in it will close.'),L('끄기','Shut down'),()=>{dk('stop');setTimeout(()=>{st.desk='';go('term')},300)})},0,1]);
+ m.replaceChildren(...A.map(a=>{if(!a)return document.createElement('hr');const b=document.createElement('button');b.innerHTML=`<svg viewBox="0 0 24 24"><path d="${I[a[0]]}"/></svg>`;b.append(a[1]);if(a[4])b.className='red';b.onclick=()=>{if(!a[3])closeMenu();a[2]()};return b}));m.classList.add('on')}
+function ask(t,s,y,f){const c=$('#cover'),[h,p,d]=c.children;h.textContent=t;p.textContent=s;c.classList.add('on');d.replaceChildren(...[[L('취소','Cancel'),cover],[y,()=>{f();cover()},1]].map(([n,g,r])=>{const e=document.createElement('button');e.className='b';if(r)e.style.cssText='background:#d93a34;border-color:#d93a34;color:#fff';e.textContent=n;e.onclick=g;return e}))}
+$('#back').onclick=()=>post({t:'back'});$('#more').onclick=menu;$('#tt').onclick=()=>go('term');$('#td').onclick=()=>go('desk');$('#term').addEventListener('pointerdown',closeMenu);
+addEventListener('resize',()=>{fit();place()});
+// 앱에서 부르는 것
+window.B={init(o){S=o;if(o.font)size=o.font;document.body.classList.toggle('phone',!!S.phone);$('#who b').textContent=S.name;$('#back span').textContent=L('서버','Servers');$('#back').setAttribute('aria-label',L('서버 목록으로','Back to servers'));$('#more').setAttribute('aria-label',L('더 보기','More'));$('#tt').textContent=L('터미널','Terminal');$('#td').textContent=L('바탕화면','Desktop');$('.seg').style.display=S.gui?'':'none';$('#say button').textContent=L('엔터','Enter');st={term:'',desk:''};go(S.gui&&o.view==='desk'?'desk':'term',true)},
+ term(s){term?.write(un(s))},desk(s){frame(un(s))},state,paste(s){if(view==='term')term?.paste(s);else dk('t '+JSON.stringify(s))},back(){if($('#menu').classList.contains('on')){closeMenu();return true}return false}};
+post({t:'ready'});
+</script></html>

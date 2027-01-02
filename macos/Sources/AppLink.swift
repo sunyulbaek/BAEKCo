@@ -1,13 +1,14 @@
 // 폰 앱과의 연결. 한 줄(TCP)로 대본·화면 영상·펜 입력을 모두 주고받는다.
 // 묶음 = 길이(4) + 종류(1) + 내용.  맥→폰: J 대본, I 정보, F 영상 설정, V 영상, P 응답시간
-//                                  폰→맥: C 명령, W 화면 보기, A 받음, E 입력, P 응답시간, N·G·X 조이스틱 들어옴·버튼·나감 (맥→폰은 K), Y 게임 화면 보기
+//                                  폰→맥: C 명령, W 화면 보기, A 받음, E 입력, P 응답시간, N·G·X 조이스틱 들어옴·버튼·나감 (맥→폰은 K), Y 게임 화면 보기,
+//                                  T 트랙패드로 볼 모니터, M 트랙패드 움직임 (맥→폰은 U 커서 자리)
 import Foundation
 import Network
 import CoreMedia
 
 final class AppLink {
     final class Client {
-        let c: NWConnection; var needKey = true, buf = Data(), sent: [UInt32: Double] = [:], pad: String?, game = false
+        let c: NWConnection; var needKey = true, buf = Data(), sent: [UInt32: Double] = [:], pad: String?, game = false, track = false
         fileprivate(set) weak var pipe: VideoPipe?
         init(_ c: NWConnection) { self.c = c }
         func send(_ t: Character, _ d: Data) {
@@ -19,7 +20,7 @@ final class AppLink {
     private let q: DispatchQueue
     private var clients: [ObjectIdentifier: Client] = [:]
     private var slide = Data(), info = Data()
-    var onCount: (() -> Void)?, onCommand: ((String) -> Void)?, onInput: ((Data) -> Void)?, onPad: (() -> Void)?
+    var onCount: (() -> Void)?, onCommand: ((String) -> Void)?, onInput: ((ObjectIdentifier, Data) -> Void)?, onTrack: ((ObjectIdentifier, UInt32, Bool) -> Void)?, onMove: ((ObjectIdentifier, Data) -> Void)?, onType: ((ObjectIdentifier, [String: Any]) -> Void)?, onPad: (() -> Void)?, onServers: ((ObjectIdentifier, [String: Any]?) -> Void)?
     private let display: VideoPipe                           // 보조 모니터
     init(_ q: DispatchQueue) { self.q = q; display = VideoPipe(q) }
 
@@ -34,8 +35,8 @@ final class AppLink {
         c.send(content: Data("HTTP/1.1 101 Switching Protocols\r\nUpgrade: baekco\r\nConnection: Upgrade\r\n\r\n".utf8), completion: .contentProcessed { _ in })
         send(k, "I", info); send(k, "J", slide); read(k)
     }
-    func drop(_ c: NWConnection) -> Bool { let i = ObjectIdentifier(c); PadHub.shared.lost(i); clients[i]?.watch(nil); GameCast.shared.want(i, false); return clients.removeValue(forKey: i) != nil }
-    func closeAll() { clients.values.forEach { let i = ObjectIdentifier($0.c); PadHub.shared.lost(i); $0.watch(nil); GameCast.shared.want(i, false); $0.c.cancel() }; clients = [:] }
+    func drop(_ c: NWConnection) -> Bool { let i = ObjectIdentifier(c); PadHub.shared.lost(i); clients[i]?.watch(nil); GameCast.shared.want(i, false); onTrack?(i, 0, false); onServers?(i, nil); return clients.removeValue(forKey: i) != nil }
+    func closeAll() { clients.values.forEach { let i = ObjectIdentifier($0.c); PadHub.shared.lost(i); $0.watch(nil); GameCast.shared.want(i, false); onTrack?(i, 0, false); $0.c.cancel() }; clients = [:] }
     func push(slide d: Data) { slide = d; clients.values.forEach { send($0, "J", d) } }
     func push(info d: Data) { guard d != info else { return }; info = d; clients.values.forEach { send($0, "I", d) } }
 
@@ -61,9 +62,16 @@ final class AppLink {
         case "Y":
             let on = d.first == 1; k.game = on; if on { k.needKey = true; k.sent = [:]; k.pipe?.wake() } else if k.pipe !== display { k.watch(nil) }
             GameCast.shared.want(ObjectIdentifier(k.c), on)
+        case "T" where d.count == 5:
+            let n = d.u32(0), see = d.last == 1; k.track = n != 0
+            if k.track && see { k.needKey = true; k.sent = [:]; k.pipe?.wake() } else if k.pipe !== display { k.watch(nil) }
+            onTrack?(ObjectIdentifier(k.c), n, see)
+        case "R": if let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] { onServers?(ObjectIdentifier(k.c), o) }      // 폰에서 서버 쓰기
+        case "B": if k.track, let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] { onType?(ObjectIdentifier(k.c), o) }      // 폰 키보드
+        case "M": if k.track { onMove?(ObjectIdentifier(k.c), d) }
         case "A" where d.count == 4: k.pipe?.got(k, d.u32(0))
         case "P": send(k, "P", d)
-        case "E": onInput?(d)
+        case "E": onInput?(ObjectIdentifier(k.c), d)
         case "N":                                   // 조이스틱으로 들어옴
             guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let id = o["id"] as? String else { break }
             if PadHub.shared.join(id, o["name"] as? String ?? "", web: false, owner: ObjectIdentifier(k.c), send: { [weak self, weak k] in if let k { self?.send(k, "K", $0) } }) { k.pad = id; onPad?(); if k.game { GameCast.shared.refresh() } }
@@ -81,8 +89,8 @@ final class VideoPipe {
     private var members: [ObjectIdentifier: AppLink.Client] = [:]
     private var encoder: Encoder?, pending: CVPixelBuffer?, latest: CVPixelBuffer?, encoding = 0, seq: UInt32 = 0
     private var slow = 0.0, tuned = 0.0
-    /// game: 밀리느니 장면을 건너뛴다
-    init(_ q: DispatchQueue, game: Bool = false) { self.q = q; ahead = game ? 4 : 10; late = game ? 0.12 : 0.3; top = game ? 6_000_000 : 12_000_000; calm = game ? 0.05 : 0.12 }
+    /// game: 밀리느니 장면을 건너뛴다. sharp: 글자가 읽히게 더 또렷하게
+    init(_ q: DispatchQueue, game: Bool = false, sharp: Bool = false) { self.q = q; ahead = game ? 4 : 10; late = game ? 0.12 : 0.3; top = game && !sharp ? 6_000_000 : 12_000_000; calm = game ? 0.05 : 0.12 }
     var isEmpty: Bool { members.isEmpty }
     fileprivate func enter(_ k: AppLink.Client) { members[ObjectIdentifier(k)] = k; wake() }
     fileprivate func leave(_ k: AppLink.Client) { members[ObjectIdentifier(k)] = nil; if members.isEmpty { stop() } }

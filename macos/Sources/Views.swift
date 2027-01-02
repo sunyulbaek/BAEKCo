@@ -15,6 +15,8 @@ struct CardStyle {
     ]
 }
 extension Color {
+    /// 누르면 일이 일어나는 것에만 쓰는 색
+    static let accent = Color(red: 0.184, green: 0.435, blue: 0.929)
     static let panel = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.13, alpha: 1) : NSColor(white: 0.965, alpha: 1) })
     static let page = Color(nsColor: NSColor(name: nil) { $0.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? NSColor(white: 0.085, alpha: 1) : .white })
 }
@@ -22,16 +24,24 @@ struct Solid: ButtonStyle {
     var wide = false
     @Environment(\.isEnabled) var on
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.system(size: 13, weight: .semibold)).padding(.horizontal, 16).frame(height: 34).frame(maxWidth: wide ? .infinity : nil)
-            .foregroundStyle(Color.page).background(Color.primary.opacity(c.isPressed ? 0.7 : on ? 1 : 0.3), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle())
+        c.label.font(.system(size: 13, weight: .semibold)).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 12).frame(height: 34).frame(maxWidth: wide ? .infinity : nil)
+            .foregroundStyle(.white).background(Color.accent.opacity(c.isPressed ? 0.75 : on ? 1 : 0.4), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle())
     }
 }
 struct Soft: ButtonStyle {
     var wide = false
     @Environment(\.isEnabled) var on
     func makeBody(configuration c: Configuration) -> some View {
-        c.label.font(.system(size: 13, weight: .medium)).padding(.horizontal, 14).frame(height: 34).frame(maxWidth: wide ? .infinity : nil)
-            .foregroundStyle(Color.primary.opacity(on ? 1 : 0.4)).background(Color.primary.opacity(c.isPressed ? 0.16 : 0.07), in: RoundedRectangle(cornerRadius: 9, style: .continuous)).contentShape(Rectangle())
+        c.label.font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 12).frame(height: 34).frame(maxWidth: wide ? .infinity : nil)
+            .foregroundStyle(Color.primary.opacity(on ? 1 : 0.4)).background(Color.primary.opacity(c.isPressed ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.primary.opacity(on ? 0.24 : 0.12))).contentShape(Rectangle())
+    }
+}
+/// 지우기, 끊기처럼 조심할 버튼
+struct Danger: ButtonStyle {
+    func makeBody(configuration c: Configuration) -> some View {
+        c.label.font(.system(size: 13, weight: .medium)).lineLimit(1).minimumScaleFactor(0.85).padding(.horizontal, 12).frame(height: 34).foregroundStyle(Color.red).background(Color.red.opacity(c.isPressed ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.red.opacity(0.45))).contentShape(Rectangle())
     }
 }
 struct Panel<C: View>: View {
@@ -59,9 +69,9 @@ struct Note: View {
     }
 }
 
-enum Tab: String, CaseIterable { case devices, present, game, photos, settings
-    var label: String { switch self { case .devices: L("기기", "Devices"); case .present: L("발표", "Present"); case .game: L("요크", "Yoke"); case .photos: L("사진", "Photos"); case .settings: L("설정", "Settings") } }
-    var icon: String { switch self { case .devices: "iphone.gen3"; case .present: "text.quote"; case .game: "gamecontroller"; case .photos: "photo.on.rectangle"; case .settings: "gearshape" } }
+enum Tab: String, CaseIterable { case devices, servers, present, game, net, photos, settings
+    var label: String { switch self { case .devices: L("기기", "Devices"); case .present: L("발표", "Present"); case .game: L("요크", "Yoke"); case .net: L("인터넷", "Internet"); case .servers: L("서버", "Servers"); case .photos: L("사진", "Photos"); case .settings: L("설정", "Settings") } }
+    var icon: String { switch self { case .devices: "iphone.gen3"; case .present: "text.quote"; case .game: "gamecontroller"; case .net: "wifi"; case .servers: "server.rack"; case .photos: "photo.on.rectangle"; case .settings: "gearshape" } }
 }
 
 struct RootView: View {
@@ -74,6 +84,8 @@ struct RootView: View {
     @ObservedObject private var hub = PadHub.shared
     @ObservedObject private var sticks = Sticks.shared
     @ObservedObject private var keys = Keyboards.shared
+    @ObservedObject private var sv = Servers.shared
+    @ObservedObject private var cloud = Cloud.shared
     var online: Int { dm.devices.filter(\.online).count }
     var body: some View {
         HStack(spacing: 0) {
@@ -86,11 +98,13 @@ struct RootView: View {
                     }
                 }.padding(.bottom, 20).padding(.leading, 4)
                 ForEach(Tab.allCases, id: \.self) { t in
-                    Button { tab = t; opened = nil } label: {
+                    Button { if t == .servers, tab == t { sv.open = nil }; tab = t; opened = nil } label: {
                         HStack(spacing: 10) {
                             Image(systemName: t.icon).font(.system(size: 14)).frame(width: 20)
                             Text(t.label).font(.system(size: 14, weight: tab == t ? .semibold : .regular)); Spacer()
                             if t == .devices && online > 0 { Text("\(online)").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
+                            if t == .servers && !cloud.waiting.isEmpty { Text("\(cloud.waiting.count)").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(minWidth: 18, minHeight: 18).background(Color.accent, in: Capsule()) }
+                            else if t == .servers && !sv.live.isEmpty { Circle().fill(.green).frame(width: 7, height: 7) }
                             if t == .present && (pr.isOn || side.isOn) { Circle().fill(.green).frame(width: 7, height: 7) }
                             if t == .game && hub.pads.count + sticks.ready + keys.saved.count > 0 { Text("\(hub.pads.count + sticks.ready + keys.saved.count)").font(.system(size: 11, weight: .bold)).foregroundStyle(.secondary) }
                             else if t == .game && pr.padsOn { Circle().fill(.green).frame(width: 7, height: 7) }
@@ -104,15 +118,18 @@ struct RootView: View {
                 Text("BAEKCODE").font(.system(size: 10, weight: .heavy)).tracking(1.6).foregroundStyle(.secondary).padding(.leading, 8)
             }
             .padding(.top, 44).padding([.horizontal, .bottom], 14).frame(width: 196).background(Color.panel)
+            if tab == .servers, let l = sv.open.flatMap({ sv.live[$0] }) { LiveServerView(live: l).padding(.top, 26).background(Color(red: 0.043, green: 0.043, blue: 0.051)) } else {
             ScrollView {
                 Group {
                     switch tab { case .devices:
                         if let d = dm.devices.first(where: { $0.id == opened }) { DeviceDetail(d: d, back: { opened = nil }, toPresent: { tab = .present }) } else { DevicesView(opened: $opened) }
-                    case .present: PresentView(); case .game: GameView(); case .photos: PhotosView(); case .settings: SettingsView() }
+                    case .present: PresentView(); case .game: GameView(); case .net: NetView(); case .servers: ServersView(); case .photos: PhotosView(); case .settings: SettingsView() }
                 }.padding(.horizontal, 32).padding(.top, 44).padding(.bottom, 28).frame(maxWidth: 900, alignment: .topLeading).frame(maxWidth: .infinity)
             }.id("\(tab.rawValue)\(opened ?? "")\(lang.english)").background(Color.page)   // 화면이 바뀌면 맨 위부터
+            }
         }
         .ignoresSafeArea().frame(minWidth: 820, minHeight: 560)
+        .onReceive(NotificationCenter.default.publisher(for: .init("openTab"))) { n in if let s = n.object as? String, let t = Tab(rawValue: s) { tab = t; opened = nil } }
     }
 }
 
@@ -273,6 +290,25 @@ struct CardFace: View {
 }
 
 // MARK: 기기 상세
+/// 이름 바꾸기: 평소에는 글자, [바꾸기]를 누르면 칸이 된다
+struct NameField: View {
+    let label: String, value: String, save: (String) -> Void
+    @State private var on = false
+    @State private var t = ""
+    @FocusState private var f: Bool
+    private func done() { save(t); on = false }
+    var body: some View {
+        HStack(spacing: 8) {
+            if on {
+                TextField(label, text: $t).textFieldStyle(.roundedBorder).focused($f).onSubmit(done).onExitCommand { on = false }
+                Button(L("취소", "Cancel")) { on = false }.buttonStyle(Soft()); Button(L("저장", "Save"), action: done).buttonStyle(Solid())
+            } else {
+                VStack(alignment: .leading, spacing: 2) { Text(label).font(.system(size: 12)).foregroundStyle(.secondary); Text(value).font(.system(size: 14, weight: .semibold)).lineLimit(1) }
+                Spacer(); Button(L("바꾸기", "Edit")) { t = value; on = true; f = true }.buttonStyle(Soft())
+            }
+        }
+    }
+}
 struct DeviceDetail: View {
     let d: Device, back: () -> Void, toPresent: () -> Void
     @EnvironmentObject var dm: DeviceManager
@@ -286,6 +322,7 @@ struct DeviceDetail: View {
             Button(action: back) { Label(L("기기", "Devices"), systemImage: "chevron.left").font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary).frame(height: 26).contentShape(Rectangle()) }
                 .buttonStyle(.plain).keyboardShortcut("[", modifiers: .command)
             CardFace(d: d).frame(maxWidth: 330)
+            NameField(label: L("이름", "Name"), value: d.name) { dm.rename(d.id, $0) }.frame(maxWidth: 330)
             if d.guest?.ask == true { AskRole(d: d) }
             if !d.online {
                 Note(icon: "bolt.horizontal.circle.fill", text: L("지금은 연결돼 있지 않아요. 케이블을 꽂거나, 폰 화면을 켜고 [다시 찾기]를 눌러 주세요. 밖에서는 폰의 Tailscale을 켜 주세요.", "Not connected right now. Plug in a cable, or wake the phone and press Search again. Away from home, turn on Tailscale on the phone."))
@@ -304,9 +341,8 @@ struct DeviceDetail: View {
                         Button(L("폰에서 열기", "Open on phone")) { pr.show(on: d) }.buttonStyle(Soft()).disabled(!d.online).accessibilityLabel(L("발표 대본 폰에서 열기", "Open the script on the phone"))
                     }
                     Divider()
-                    row("rectangle.on.rectangle", L("보조 모니터", "Second display"), side.isOn ? L("켜져 있어요. 폰에서 S펜으로 그릴 수 있어요", "On. Draw on it with the S Pen") : L("폰을 맥의 두 번째 화면으로 쓰고 S펜으로 그려요", "Use the phone as a second screen and draw with the S Pen")) {
-                        if side.isOn { Button(L("끄기", "Turn off")) { side.set(false) }.buttonStyle(Soft()).accessibilityLabel(L("보조 모니터 끄기", "Turn off the second display")) }
-                        Button(opening ? L("여는 중", "Opening") : L("폰에서 열기", "Open on phone")) { showSide() }.buttonStyle(Soft()).disabled(!d.online || opening).accessibilityLabel(L("보조 모니터 폰에서 열기", "Open the second display on the phone"))
+                    row("rectangle.and.hand.point.up.left", L("화면과 트랙패드", "Screen and trackpad"), L("폰에서 맥 화면을 보며 조종하거나, 폰을 두 번째 모니터로 써요", "Control the Mac from the phone, or use the phone as a second display")) {
+                        Button(opening ? L("여는 중", "Opening") : L("폰에서 열기", "Open on phone")) { showSide() }.buttonStyle(Soft()).disabled(!d.online || opening).accessibilityLabel(L("화면과 트랙패드 폰에서 열기", "Open screen and trackpad on the phone"))
                     }
                     }
                     Divider()
@@ -358,11 +394,9 @@ struct DeviceDetail: View {
     }
     /// 보조 모니터가 준비되면 폰에 띄우고, 허용이 필요하면 안내가 있는 [발표]로 보낸다
     private func showSide() {
-        opening = true; pr.set(true); side.set(true)
+        opening = true; pr.set(true)
         func wait(_ n: Int) {
-            if side.isOn && pr.isOn { opening = false; pr.open(on: d, screen: true) }
-            else if side.needsPermission || side.error != nil || n == 0 { opening = false; toPresent() }
-            else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { wait(n - 1) } }
+            if pr.isOn { opening = false; pr.open(on: d, screen: true) } else if n == 0 { opening = false } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { wait(n - 1) } }
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { wait(15) }
     }
@@ -633,11 +667,13 @@ struct SettingsView: View {
     @AppStorage("keepWireless") var keep = true
     @AppStorage("onTop") var onTop = true
     @AppStorage("screenOff") var off = false
+    @AppStorage("macName") private var macName = ""
     @ObservedObject private var lang = Lang.shared
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             Header(title: L("설정", "Settings"), sub: L("버전 \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")", "Version \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")) { EmptyView() }
             AccountPanel()
+            Panel { NameField(label: L("이 맥의 이름 · 폰에서 이렇게 보여요", "This Mac's name, as phones see it"), value: macName.isEmpty ? MAC_NAME : macName) { macName = String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40)); Presenter.shared.sendInfo() } }
             Panel {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) { Text(L("언어", "Language")).font(.system(size: 14, weight: .semibold)); Text(L("폰의 BAEKCo 앱에도 함께 적용돼요", "Also applies to the BAEKCo app on your phone")).font(.system(size: 12)).foregroundStyle(.secondary) }
@@ -657,7 +693,7 @@ struct SettingsView: View {
                 Tiger(outline: true).frame(width: 52)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("BAEKCo").font(.system(size: 15, weight: .heavy)); Text(L("BAEKCODE가 만든 연결 앱", "Connect · Companion by BAEKCODE")).font(.system(size: 12.5))
-                    Text(CREDIT).font(.system(size: 11.5)).foregroundStyle(.secondary); Text("Powered by scrcpy · Android Platform Tools").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text(CREDIT).font(.system(size: 11.5)).foregroundStyle(.secondary); Text("Powered by scrcpy · Android Platform Tools · xterm.js").font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
             }.padding(.top, 8)
         }

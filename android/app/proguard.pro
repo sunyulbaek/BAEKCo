@@ -1,0 +1,6 @@
+-keep class com.jcraft.jsch.** { *; }
+-dontwarn com.jcraft.jsch.**
+-dontwarn org.**
+-dontwarn com.sun.**
+-dontwarn java.lang.management.**
+-keepclassmembers class * { @android.webkit.JavascriptInterface <methods>; }

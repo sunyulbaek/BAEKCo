@@ -41,7 +41,12 @@ final class Presenter: ObservableObject {
         waiting.append(done); guard waiting.count == 1 else { return }      // 켜지는 중에 또 부르면 같은 서버를 함께 기다린다
         server.onCommand = { [weak self] c in self?.command(c) }
         server.app.onCommand = { [weak self] c in self?.command(c) }
-        server.app.onInput = { d in DispatchQueue.main.async { PenInput.shared.handle(d, bounds: SideDisplay.shared.bounds) } }
+        server.app.onInput = { id, d in DispatchQueue.main.async { if let r = Trackpad.shared.bounds(id) { if !Trackpad.dry { PenInput.shared.handle(d, bounds: r) } else { dlog("direct \(d.count / 24)") } } else { PenInput.shared.handle(d, bounds: SideDisplay.shared.bounds) } } }
+        server.app.onTrack = { id, n, see in DispatchQueue.main.async { Trackpad.shared.want(id, n, see) } }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in self?.sendInfo() }
+        server.app.onServers = { id, o in DispatchQueue.main.async { if let o { Servers.shared.phone(id, o) } else { Servers.shared.gone(id) } } }
+        server.app.onType = { id, o in DispatchQueue.main.async { Trackpad.shared.type(id, o) } }
+        server.app.onMove = { id, d in DispatchQueue.main.async { Trackpad.shared.handle(id, d) } }
         server.app.onPad = { [weak self] in DispatchQueue.main.async { if self?.padsOn == false { self?.setPads(true) } } }
         server.onViewers = { [weak self] n in self?.viewers = n }
         server.start { ok in self.serving = ok; if ok { self.refreshURLs() }; let w = self.waiting; self.waiting = []; w.forEach { $0(ok) } }
@@ -184,7 +189,7 @@ final class Presenter: ObservableObject {
     func sendInfo() {
         guard serving else { return }
         let d: [String: Any] = ["script": isOn, "pads": padsOn, "mac": MAC_NAME, "hosts": hosts, "display": SideDisplay.shared.isOn,
-                                "lang": Lang.shared.pick, "needsPermission": SideDisplay.shared.needsPermission, "input": PenInput.shared.ready]
+                                "lang": Lang.shared.pick, "needsPermission": SideDisplay.shared.needsPermission, "input": PenInput.shared.ready || Trackpad.dry, "capture": CGPreflightScreenCaptureAccess(), "screens": Trackpad.screens(), "net": NetWatch.shared.info]
         if let j = try? JSONSerialization.data(withJSONObject: d, options: .sortedKeys) { server.push(info: j) }
     }
 

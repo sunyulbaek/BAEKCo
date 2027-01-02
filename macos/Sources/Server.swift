@@ -86,6 +86,8 @@ final class Server {
     /// 연결된 폰(앱과 웹)과 그 조이스틱 id
     func clients(_ done: @escaping ([ObjectIdentifier: String?]) -> Void) { q.async { let l = self.app.pads.merging(self.sockets.mapValues(\.id)) { a, _ in a }; DispatchQueue.main.async { done(l) } } }
     func watch(_ id: ObjectIdentifier, _ p: VideoPipe?, _ s: StillPipe?) { q.async { if let k = self.app.client(id), k.game { k.watch(p) } else if let w = self.sockets[id], w.game { w.watch(s) } } }
+    func track(_ id: ObjectIdentifier, _ p: VideoPipe?) { q.async { if let k = self.app.client(id), k.track { k.watch(p) } } }
+    func cursor(_ id: ObjectIdentifier, _ d: Data) { q.async { self.app.client(id)?.send("U", d) } }
     func tell(_ id: ObjectIdentifier, _ o: [String: Any]) { if let d = try? JSONSerialization.data(withJSONObject: o) { q.async { if let w = self.sockets[id] { w.send(d) } else { self.app.client(id)?.send("K", d) } } } }
 
     private var tag: String { SHA256.hash(data: Data("baekco-find:\(token)".utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }
@@ -170,6 +172,14 @@ final class Server {
         guard arg("k") == token else {
             return reply(c, "403 Forbidden", "text/html; charset=utf-8", Data("<meta charset=utf-8><meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:40px'>맥의 BAEKCo에서 QR을 다시 찍어 주세요.<br><br>Scan the code in BAEKCo again.".utf8))
         }
+        if u.path == "/tunnel" {                    // 폰이 직접 닿지 못하는 서버로 가는 길. 목록에 있는 서버만
+            let id = arg("s") ?? ""
+            DispatchQueue.main.async {
+                let t = Servers.shared.shown.first { $0.key == id }
+                self.q.async { if let t, let p = NWEndpoint.Port(rawValue: UInt16(clamping: t.port)) { Tunnel(c, NWConnection(host: .init(t.host), port: p, using: .tcp)).start(self.q) } else { self.reply(c, "404 Not Found", "text/plain", Data()) } }
+            }
+            return
+        }
         switch (String(first[0]), u.path) {
         case ("GET", "/"): file("presenter", "html", "text/html; charset=utf-8")
         case ("GET", "/tiger.png"): file("tiger", "png", "image/png")
@@ -235,4 +245,29 @@ final class PairAsk {
         if r == .alertSecondButtonReturn { refused[from] = Date() }
         dlog("pair \(r == .alertFirstButtonReturn ? "allowed" : "not allowed")"); done(r == .alertFirstButtonReturn)
     }
+}
+/// 두 연결을 잇는 통로. 내용은 SSH로 암호화돼 있어 맥도 읽을 수 없다
+final class Tunnel {
+    private let a: NWConnection, b: NWConnection; private var me: Tunnel?, on = false
+    init(_ a: NWConnection, _ b: NWConnection) { self.a = a; self.b = b }
+    func start(_ q: DispatchQueue) {
+        me = self
+        b.stateUpdateHandler = { [weak self] s in
+            guard let self else { return }
+            switch s {
+            case .ready: guard !self.on else { return }; self.on = true
+                self.a.send(content: Data("HTTP/1.1 101 Switching Protocols\r\nUpgrade: baekco\r\nConnection: Upgrade\r\n\r\n".utf8), completion: .contentProcessed { _ in }); self.pump(self.a, self.b); self.pump(self.b, self.a)
+            case .failed, .cancelled: self.end()
+            default: break
+            }
+        }
+        b.start(queue: q); q.asyncAfter(deadline: .now() + 8) { [weak self] in if let self, !self.on { self.end() } }
+    }
+    private func pump(_ x: NWConnection, _ y: NWConnection) {
+        x.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [weak self] d, _, end, err in
+            guard let self, self.me != nil else { return }
+            if let d, !d.isEmpty { y.send(content: d, completion: .contentProcessed { [weak self] e in guard let self else { return }; if e != nil || end { self.end() } else { self.pump(x, y) } }) } else { self.end() }
+        }
+    }
+    private func end() { guard me != nil else { return }; a.cancel(); b.cancel(); me = nil }
 }

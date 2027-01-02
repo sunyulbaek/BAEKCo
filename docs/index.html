@@ -6,7 +6,7 @@
 <title>BAEKCo — 폰과 태블릿을 맥에 잇다</title>
 <meta name="description" content="갤럭시 여러 대를 맥에서 보고 조작하고, 폰과 태블릿에는 발표 대본을 띄우는 무료 앱. © 2027 BAEKCODE · Developed by Sunyul Baek">
 <meta property="og:title" content="BAEKCo">
-<meta property="og:description" content="폰과 태블릿을 맥에 잇다. 화면 미러링, 발표 대본, 보조 모니터, 조이스틱.">
+<meta property="og:description" content="폰과 태블릿을 맥에 잇다. 화면 미러링, 발표 대본, 보조 모니터, 조이스틱, 리눅스 서버 접속.">
 <meta property="og:image" content="https://sunyulbaek.github.io/BAEKCo/assets/app-devices.jpg">
 <link rel="icon" href="assets/favicon.png">
 <style>
@@ -69,7 +69,7 @@ footer p+p{margin-top:8px}
 </head>
 <body>
 <nav><div class="wrap"><img src="assets/tiger.png" alt=""><b>BAEKCo</b>
-  <div><a class="opt" href="#connect">연결</a><a class="opt" href="#present">발표</a><a class="opt" href="#phone">폰 앱</a><a href="#install">설치</a><a href="https://github.com/sunyulbaek/BAEKCo">GitHub</a></div>
+  <div><a class="opt" href="#connect">연결</a><a class="opt" href="#present">발표</a><a class="opt" href="#phone">폰 앱</a><a class="opt" href="#servers">서버</a><a href="#install">설치</a><a href="https://github.com/sunyulbaek/BAEKCo">GitHub</a></div>
 </div></nav>
 
 <header><div class="wrap">
@@ -116,7 +116,8 @@ footer p+p{margin-top:8px}
     <ul class="list">
       <li><b>맥을 저절로 찾기</b>같은 Wi-Fi에서 맥 이름을 누르고, 맥에서 [허용]을 한 번 누르면 됩니다. 다음부터는 저절로 이어집니다.</li>
       <li><b>여러 맥을 오가기</b>쓰던 맥을 기억해 두고, 누르면 그 맥으로 바꿉니다.</li>
-      <li><b>S펜으로 그리는 보조 모니터</b>두 손가락으로 확대하고, 맥 화면 위에 바로 씁니다.</li>
+      <li><b>화면을 보며 쓰는 트랙패드와 키보드</b>맥 화면을 폰에서 보면서 커서를 움직이고 글자를 칩니다.</li>
+      <li><b>S펜으로 그리는 보조 모니터</b>폰이 맥의 두 번째 화면이 됩니다. 두 손가락으로 확대하고 바로 씁니다.</li>
       <li><b>요크</b>폰이 BAEKGAME의 조이스틱이 됩니다. 친구는 QR만 찍으면 앱 없이 함께하고, 폰에서 자기 화면도 볼 수 있습니다.</li>
     </ul>
   </div>
@@ -147,6 +148,16 @@ brew install --cask android-platform-tools</code></pre></li>
   </div>
 </div></section>
 
+<section id="servers"><div class="wrap">
+  <h2>리눅스 서버도<br>눌러서 바로</h2>
+  <p>연구실 서버나 클라우드 GPU에 맥과 폰에서 접속합니다. 주소를 외우거나 명령을 칠 필요가 없습니다.</p>
+  <ul class="list">
+    <li><b>터미널과 바탕화면</b>버튼 하나로 오갑니다. 바탕화면은 Xfce 같은 가벼운 데스크탑이 있는 서버에서, 추가 설치 없이 SSH로 보여 줍니다.</li>
+    <li><b>GPU 사용량</b>몇 번 GPU가 비었는지, 얼마나 쓰고 있는지 한눈에 봅니다. (NVIDIA)</li>
+    <li><b>구글 로그인으로 동기화</b>서버 이름, 주소, 사용자, 포트와 공개 열쇠만 계정에 저장합니다. 암호와 비밀 열쇠는 올리지 않습니다. 새 폰은 맥에서 [허용]을 눌러야 접속할 수 있습니다.</li>
+  </ul>
+</div></section>
+
 <section id="faq"><div class="wrap">
   <h2>자주 묻는 질문</h2>
   <details><summary>폰을 껐다 켠 뒤로 무선 연결이 안 돼요</summary><p>안드로이드는 재부팅하면 무선 연결을 닫습니다. 케이블을 한 번 꽂으면 다시 무선으로 이어집니다.</p></details>
@@ -160,7 +171,7 @@ brew install --cask android-platform-tools</code></pre></li>
 
 <footer><div class="wrap">
   <p>© 2027 BAEKCODE (백코드) · Developed by Sunyul Baek</p>
-  <p><a href="https://github.com/sunyulbaek/BAEKCo/issues">문제 알리기</a> · MIT License · <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>와 Android Platform Tools를 사용합니다. Galaxy는 Samsung Electronics의 상표이며, 이 앱은 삼성과 관련이 없습니다.</p>
+  <p><a href="https://github.com/sunyulbaek/BAEKCo/issues">문제 알리기</a> · MIT License · <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>, Android Platform Tools, <a href="https://github.com/xtermjs/xterm.js">xterm.js</a>, <a href="https://github.com/mwiede/jsch">JSch</a>를 사용합니다. Galaxy는 Samsung Electronics의 상표이며, 이 앱은 삼성과 관련이 없습니다.</p>
 </div></footer>
 </body>
 </html>

@@ -25,11 +25,13 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 @SuppressLint("ViewConstructor")
-class ScreenView(c: Context, private val link: MacLink, private val game: Boolean = false) : TextureView(c), TextureView.SurfaceTextureListener {
+class ScreenView(c: Context, private val link: MacLink, private val game: Boolean = false, private val track: Boolean = false) : TextureView(c), TextureView.SurfaceTextureListener {
     var penOnly = false
+    /** 손가락·펜으로 화면을 직접 만지기 */
+    var direct = false
     /** 게임: 영상 크기를 처음 알았을 때와 바뀌었을 때 */
     var onSize: ((Float) -> Unit)? = null
-    private fun ask(on: Boolean) = if (game) link.wantGame(on) else link.wantVideo(on)
+    private fun ask(on: Boolean) = if (track) link.seeScreen(on) else if (game) link.wantGame(on) else link.wantVideo(on)
     var onZoom: ((Float) -> Unit)? = null
     var onTouchBlocked: (() -> Unit)? = null
     private var vw = 1560f; private var vh = 720f
@@ -104,6 +106,18 @@ class ScreenView(c: Context, private val link: MacLink, private val game: Boolea
         val z = (zoom * f).coerceIn(1f, 8f); val r = z / zoom
         left = cx - (cx - left) * r; top = cy - (cy - top) * r; zoom = z; layoutVideo(); onZoom?.invoke(zoom)
     }
+    val scale get() = zoom
+    /** 맥 화면의 자리(0~1)가 이 뷰의 어디인지 */
+    fun spot(x: Float, y: Float) = android.graphics.PointF(left + x * vw * fit * zoom, top + y * vh * fit * zoom)
+    /** 확대해 두었으면 커서가 가장자리에 닿기 전에 따라간다 */
+    fun follow(x: Float, y: Float) {
+        if (zoom < 1.02f) return
+        val a = spot(x, y); val mx = width * .28f; val my = height * .28f; val l = left; val t = top
+        if (a.x < mx) left += mx - a.x else if (a.x > width - mx) left += width - mx - a.x
+        if (a.y < my) top += my - a.y else if (a.y > height - my) top += height - my - a.y
+        if (l != left || t != top) layoutVideo()
+    }
+    fun zoomAt(f: Float, x: Float, y: Float) { val a = if (x >= 0) spot(x, y) else android.graphics.PointF(width / 2f, height / 2f); zoomBy(f, a.x, a.y) }
     fun reset() { zoom = 1f; layoutVideo(); onZoom?.invoke(zoom) }
     /** 화면을 꽉 채우는 배율 (세로로 들었을 때 유용) */
     fun fillOrFit() {
@@ -164,8 +178,8 @@ class ScreenView(c: Context, private val link: MacLink, private val game: Boolea
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (game) return false
         val p = penIndex(e)
+        if (game || track && !direct && p < 0) return false
         if (p >= 0) { pen(e, p); if (e.actionMasked == MotionEvent.ACTION_UP || e.actionMasked == MotionEvent.ACTION_CANCEL) st = 0; return true }
         // 펜을 쓰는 동안(뗀 뒤 0.7초까지) 닿은 손바닥은 무시
         if (e.actionMasked == MotionEvent.ACTION_DOWN) { st = if (penDown || e.eventTime - penAt < 700) 7 else 0 }

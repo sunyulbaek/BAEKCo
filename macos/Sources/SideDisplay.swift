@@ -24,6 +24,7 @@ final class SideDisplay: NSObject, ObservableObject, SCStreamOutput, SCStreamDel
     private let ci = CIContext(options: [.cacheIntermediates: false])
 
     var bounds: CGRect { display.map { CGDisplayBounds($0.displayID) } ?? .zero }
+    var screenID: CGDirectDisplayID? { display?.displayID }
     func set(_ on: Bool) { on ? turnOn() : turnOff() }
     private func turnOn() {
         guard !isOn else { return }

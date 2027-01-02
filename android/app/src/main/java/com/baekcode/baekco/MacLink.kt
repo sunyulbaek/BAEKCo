@@ -42,6 +42,7 @@ class MacLink(private val prefs: SharedPreferences, c: android.content.Context) 
     @Volatile private var sock: Socket? = null
     @Volatile private var want = false
     @Volatile private var game = false
+    @Volatile private var screen = 0; @Volatile private var seeing = false
     private val main = Handler(Looper.getMainLooper())
     var state = State.NEW; private set
 
@@ -51,6 +52,8 @@ class MacLink(private val prefs: SharedPreferences, c: android.content.Context) 
     val paired get() = active != null
     /** 지금 이어진 주소 */
     @Volatile var via = ""; private set
+    /** 지금 이어진 맥의 주소:포트 */
+    val gate get() = sock?.takeIf { state == State.ON }?.let { s -> s.inetAddress?.hostAddress?.let { it to s.port } }
     /** 사용자가 연결을 꺼 두었나 */
     var off get() = prefs.getBoolean("off", false)
         set(v) { prefs.edit().putBoolean("off", v).apply(); if (v) { stop(); finder.stop(); near.clear(); set(State.OFF) } else start() }
@@ -120,6 +123,15 @@ class MacLink(private val prefs: SharedPreferences, c: android.content.Context) 
     fun wantVideo(on: Boolean) { want = on; send('W', byteArrayOf(if (on) 1 else 0)) }
     /** 게임 화면에서 내 자리만 보기 */
     fun wantGame(on: Boolean) { game = on; send('Y', byteArrayOf(if (on) 1 else 0)) }
+    /** 트랙패드로 쓸 모니터. 0이면 그만. 화면을 숨겨도 움직임은 보낼 수 있다 */
+    fun wantScreen(id: Int) { screen = id; track() }
+    fun seeScreen(on: Boolean) { seeing = on; track() }
+    private fun track() = send('T', ByteBuffer.allocate(5).putInt(screen).put(if (seeing) 1 else 0).array())
+    /** 서버: 맥이 아는 서버 목록을 받거나(list), 이 폰을 등록해 달라고 한다(join) */
+    fun servers(t: String, key: String, name: String) = send('R', JSONObject().put("t", t).put("key", key).put("name", name).toString().toByteArray())
+    fun type(o: JSONObject) = send('B', o.toString().toByteArray())
+    fun move(b: ByteArray) = send('M', b)
+    @Volatile var cursor: ((Float, Float) -> Unit)? = null
     fun ack(seq: ByteArray) = send('A', seq)
     fun input(b: ByteArray) = send('E', b)
     // 조이스틱: 들어옴, 버튼, 나감
@@ -194,6 +206,7 @@ class MacLink(private val prefs: SharedPreferences, c: android.content.Context) 
         send('P', ByteBuffer.allocate(8).putLong(System.nanoTime()).array())
         if (want) wantVideo(true)
         if (game) wantGame(true)
+        if (screen != 0) track()
         main.post { if (alive === me) { settled = true; state = State.ON; listener?.onState(State.ON) } }
         var pinged = 0L
         try {
@@ -213,6 +226,7 @@ class MacLink(private val prefs: SharedPreferences, c: android.content.Context) 
                         main.post { if (alive === me) listener?.onInfo(j) }
                     }
                     'K' -> json(b)?.let { j -> main.post { listener?.onPad(j) } }
+                    'U' -> if (b.size == 8) { val q = ByteBuffer.wrap(b); val x = q.float; val y = q.float; main.post { cursor?.invoke(x, y) } }
                     'F' -> video?.invoke(true, b)
                     'V' -> { ack(b.copyOf(4)); video?.invoke(false, b) }
                     'P' -> {

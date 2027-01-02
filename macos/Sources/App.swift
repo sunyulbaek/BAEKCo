@@ -45,6 +45,7 @@ struct MenuContent: View {
     @ObservedObject private var hub = PadHub.shared
     @ObservedObject private var sticks = Sticks.shared
     @ObservedObject private var keys = Keyboards.shared
+    @ObservedObject private var sv = Servers.shared
     @Environment(\.openWindow) private var openWindow
     var body: some View {
         if !dm.devices.contains(where: \.online) { Text(L("연결된 기기 없음", "No device connected")) }
@@ -57,6 +58,7 @@ struct MenuContent: View {
         Toggle(L("폰 조이스틱", "Phone controllers"), isOn: Binding(get: { pr.padsOn }, set: { pr.setPads($0) }))
         if hub.pads.count + sticks.ready + keys.saved.count > 0 { Text(L("준비된 기기 \(hub.pads.count + sticks.ready + keys.saved.count)대", "\(hub.pads.count + sticks.ready + keys.saved.count) ready")) }
         Toggle(L("보조 모니터", "Second display"), isOn: Binding(get: { side.isOn }, set: { side.set($0); if $0 { pr.set(true) } }))
+        if !sv.shown.isEmpty { Menu(L("서버", "Servers")) { ForEach(sv.shown) { s in Button(s.title) { sv.show(s); openWindow(id: "main"); DispatchQueue.main.async { NotificationCenter.default.post(name: .init("openTab"), object: "servers") }; NSApp.activate(ignoringOtherApps: true) } } } }
         Divider()
         Button(L("BAEKCo 열기", "Open BAEKCo")) { openWindow(id: "main"); NSApp.activate(ignoringOtherApps: true) }
         Button(L("종료", "Quit")) { NSApp.terminate(nil) }.keyboardShortcut("q")
